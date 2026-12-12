@@ -181,8 +181,30 @@ def physics_frames(p: Params, path: str, seed: int = 1, times=(0.03, 0.10, 0.20,
     fig.savefig(path, dpi=80, bbox_inches="tight")
 
 
+def single_print_views(path: str) -> None:
+    """The one-piece test print: whole, with the front wall cut away, and from above."""
+    from single_print_test import SINGLE, build_single
+    from shuffler_design import _box
+    p = SINGLE
+    whole = build_single(p)
+    # cut away the front quarter of the depth to show blades and ramps
+    cutaway = whole.cut(_box(-400, 400, -400, 400, p.depth * 0.62, 400))
+    col = np.array(matplotlib.colors.to_rgb("#9ec1e6"))
+    views = [(whole, "One-piece test print", (0.55, -0.35, 0.75)),
+             (cutaway, "Front cut away: blades and ramps", (0.35, -0.3, 0.9)),
+             (whole, "From above: hopper and comb", (0.3, -0.8, 0.5))]
+    fig, axes = plt.subplots(1, 3, figsize=(20, 8))
+    for ax, (solid, title, view) in zip(axes, views):
+        t = _tris(solid)
+        ax.imshow(_rasterise(t, np.tile(col, (len(t), 1)), view_dir=(-view[0], view[1], -view[2]), up=(0, 1, 0)))
+        ax.set_axis_off()
+        ax.set_title(title)
+    fig.savefig(path, dpi=110, bbox_inches="tight")
+
+
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
     section(Params(), f"{out}/section.png")
     iso(Params(), f"{out}/assembly.png")
     physics_frames(Params(), f"{out}/physics.png")
+    single_print_views(f"{out}/single_print.png")

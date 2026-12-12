@@ -1111,6 +1111,44 @@ class TestSleeveSeamsAndRocking:
         assert np.mean([rig.drop(list(range(rig.n)), random.Random(s)).delivered for s in (9, 13, 17)]) < 99.5
 
 
+class TestTheSinglePrintTest:
+    """The same comb printed as ONE upright part, to try a full 80 to 100 card deck before building the machine."""
+
+    @pytest.fixture(scope="class")
+    def single(self):
+        from single_print_test import SINGLE, as_printed, build_single
+        return as_printed(build_single(SINGLE))
+
+    def test_it_is_one_solid_that_fits_a_250_mm_printer(self, single):
+        assert single.val().isValid() and len(single.solids().vals()) == 1
+        bb = single.val().BoundingBox()
+        assert max(bb.xlen, bb.ylen, bb.zlen) <= 250.0
+        assert bb.zmin == pytest.approx(0.0, abs=1e-6)
+
+    def test_its_blades_are_one_nozzle_line_at_the_tip_on_the_full_machines_spacing(self):
+        # Standing up, a blade is a vertical wall: no thinner than one line.
+        from single_print_test import SINGLE, SINGLE_04
+        for p, nozzle in ((SINGLE, 0.25), (SINGLE_04, 0.4)):
+            assert nozzle <= p.tip_land <= 1.1 * nozzle
+            assert p.channel_w + p.blade_t == pytest.approx(P.channel_w + P.blade_t)
+            assert p.n_channels == P.n_channels and p.n_cards >= 80
+
+    def test_its_hopper_is_short_enough_to_fit_the_printer(self):
+        from single_print_test import SINGLE
+        assert SINGLE.hopper_h < P.hopper_h
+
+    def test_with_a_quarter_mm_nozzle_it_behaves_like_the_full_comb(self):
+        from single_print_test import SINGLE
+        assert _score(SINGLE, ROUND).clean >= 14
+        seam_rocked = _score(SINGLE, Conditions(card_bottom="seam", taps=ROCK))
+        assert seam_rocked.clean >= 10
+        assert _score(SINGLE, Conditions(card_bottom="seam"), drops=8).clean <= 2
+
+    def test_with_a_04_mm_nozzle_the_stiffer_tips_make_it_a_harsher_test(self):
+        from single_print_test import SINGLE, SINGLE_04
+        assert _score(SINGLE_04, ROUND).clean < _score(SINGLE, ROUND).clean
+
+
 class TestKnownLimits:
     """Faults that are still there.  These tests document them; they do not excuse them."""
 

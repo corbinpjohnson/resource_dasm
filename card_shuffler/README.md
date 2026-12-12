@@ -270,6 +270,34 @@ the cards left standing in the comb. The simulation predicts, over ten drops:
 
 The test kit is also a usable shuffler for smaller decks.
 
+### A one-piece test for a full deck
+
+`python single_print_test.py` exports the full 18-channel comb as **one part**
+(`out_single_print/`), to try 80 to 100 of your sleeved cards before printing
+40 pieces. It has the same fan, blade spacing, chevron of tips, collar and
+alternating ramps, front and back walls with wide feet, and a short 40 mm
+hopper. There are no bins: cards slide out of both sides onto the table.
+
+![single print](single_print.png)
+
+171 x 140 x 240 mm standing up as exported; no supports. A blade printed
+standing up is a vertical wall, so its tip is one nozzle line rather than the
+machine's 0.15 mm film:
+
+| Nozzle | Blade tip | Simulated, 16 drops of 100 cards | Print time (0.2 mm layers, 2 perimeters, 10% infill) |
+|---|---|---|---|
+| 0.25 mm (default) | 0.27 mm | rounded edges 16 clean; seam edges 0, with rocking 14 (like the full machine) | about 1 day 22 h, 107 m of filament |
+| 0.4 mm (`--nozzle 0.4`, `out_single_print_04/`) | 0.42 mm | rounded edges 7 clean; seam edges with rocking 8: a harsher test than the machine | about 1 day 14 h, 150 m of filament |
+
+Use: stand it on a table, hold the deck by its edges, lower it into the hopper
+until it is just above the blades, and let go. Count the cards left standing
+in the comb. With the 0.25 mm nozzle, a clean drop nearly every time means
+your sleeves behave like rounded edges; a few cards left every drop means a
+seam, and the machine will need rocking. To rock it, tip it about 1 cm onto
+its back feet and let it drop, then onto its front feet. With the 0.25 mm nozzle, sliced at 0.2 mm layers,
+PrusaSlicer prints one line along every blade near the tips (checked in the
+G-code), so the tips are really there.
+
 ## Size and printing
 
 Assembled: 361 wide x 158 deep x 369 tall mm (277 without the hopper). Needs a
