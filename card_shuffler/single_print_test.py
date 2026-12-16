@@ -88,6 +88,51 @@ def hopper(p: Params):
     return body
 
 
+# --- the follower: keeps a handful of any size upright ----------------------
+# A small packet in the 76 mm throat leans over before it falls, and a card
+# leaning more than about 8 degrees wedges between the blades.  The follower
+# is a paddle hanging in the hopper from a saddle on the side walls: slide it
+# up against the cards and they stand upright between it and the front wall.
+FOLLOWER = dict(
+    face_t=3.0,        # paddle thickness
+    clear=0.6,         # paddle to side wall, each side
+    low=2.0,           # paddle bottom above the rim
+    top=75.0,          # paddle top above the rim: steadies the upper half of the cards
+    saddle_d=24.0,     # saddle length front to back: stops the paddle tipping
+    saddle_t=3.0,      # saddle and lip thickness
+    lip_h=12.0,        # lips reach this far down the outside of the side walls
+    wall_clear=0.5,    # saddle and lips to the side walls
+)
+
+
+def follower(p: Params, face_z: float, f: dict = FOLLOWER):
+    """The follower with its card face at depth face_z, cards in front of it (towards +z)."""
+    t, c = f["face_t"], f["clear"]
+    wall_out = p.cx + p.hopper_t + f["wall_clear"]
+    back = face_z - f["saddle_d"]
+    paddle = _box(-p.cx + c, p.cx - c, f["low"], f["top"], face_z - t, face_z)
+    y0 = p.hopper_h + f["wall_clear"]
+    saddle = _box(-wall_out - f["saddle_t"], wall_out + f["saddle_t"], y0, y0 + f["saddle_t"], back, face_z)
+    body = paddle.union(saddle)
+    for sg in (-1, 1):
+        a, b = sorted((sg * wall_out, sg * (wall_out + f["saddle_t"])))
+        body = body.union(_box(a, b, y0 - f["lip_h"], y0 + f["saddle_t"], back, face_z))
+    return body
+
+
+def follower_travel(p: Params, f: dict = FOLLOWER) -> tuple[float, float]:
+    """Range of the card face: from a full deck against the back throat wall to 4 cards against the front."""
+    inset = (p.depth - p.throat) / 2
+    return inset + f["face_t"], p.depth - inset - 4 * p.card_pitch
+
+
+def follower_as_printed(p: Params, f: dict = FOLLOWER):
+    """Card face down on the bed: the saddle and lips stand up from it, no overhangs."""
+    solid = follower(p, 0.0, f).rotate((0, 0, 0), (0, 1, 0), 180)
+    bb = solid.val().BoundingBox()
+    return solid.translate((-bb.xmin, -bb.ymin, -bb.zmin))
+
+
 def build_single(p: Params = SINGLE):
     """The whole test as one solid, in the model frame (x across, y up, z = depth)."""
     body = None
@@ -116,6 +161,9 @@ def export(out_dir: str, p: Params = SINGLE) -> None:
     part = as_printed(build_single(p))
     cq.exporters.export(part, os.path.join(out_dir, "single_print_test.stl"), tolerance=0.02)
     cq.exporters.export(part, os.path.join(out_dir, "single_print_test.step"))
+    paddle = follower_as_printed(p)
+    cq.exporters.export(paddle, os.path.join(out_dir, "follower.stl"), tolerance=0.02)
+    cq.exporters.export(paddle, os.path.join(out_dir, "follower.step"))
 
 
 if __name__ == "__main__":

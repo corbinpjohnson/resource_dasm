@@ -202,9 +202,52 @@ def single_print_views(path: str) -> None:
     fig.savefig(path, dpi=110, bbox_inches="tight")
 
 
+
+def follower_views(path: str) -> None:
+    """The follower in the single print's hopper, holding a 12-card handful upright."""
+    from single_print_test import SINGLE_04, build_single, follower
+    from shuffler_design import _box
+    p = SINGLE_04
+    inset = (p.depth - p.throat) / 2
+    n = 12
+    front = p.depth - inset
+    face = front - n * p.card_pitch - 0.5
+    tip = max(p.tip_z(i) for i in range(p.n_channels))
+    top = build_single(p).cut(_box(-400, 400, -400, -60, -400, 400))       # just the top of the part
+    paddle = follower(p, face)
+    cards = None
+    for k in range(n):
+        z = face + k * p.card_pitch + 0.05
+        c = _box(-p.sleeve_w / 2, p.sleeve_w / 2, tip + 1, tip + 1 + p.sleeve_h, z, z + p.card_pitch - 0.1)
+        cards = c if cards is None else cards.union(c)
+    cols = {"part": "#9ec1e6", "paddle": "#f0a04b", "cards": "#d9534f"}
+
+    def scene(*named):
+        tris, colours = [], []
+        for name, solid in named:
+            t = _tris(solid)
+            tris.append(t)
+            colours.append(np.tile(np.array(matplotlib.colors.to_rgb(cols[name])), (len(t), 1)))
+        return np.concatenate(tris), np.concatenate(colours)
+
+    cut = lambda s: s.cut(_box(-400, 0, -400, 400, -400, 400))              # left half removed
+    views = [(scene(("part", top), ("paddle", paddle), ("cards", cards)), "12 cards held upright by the follower",
+              (0.55, -0.45, 0.75)),
+             (scene(("part", cut(top)), ("paddle", cut(paddle)), ("cards", cut(cards))), "Cut through the middle, seen from the side",
+              (-1.0, -0.05, 0.0)),
+             (scene(("paddle", follower(p, 0.0))), "The follower on its own (it prints card face down)", (-0.6, -0.4, -0.7))]
+    fig, axes = plt.subplots(1, 3, figsize=(20, 8))
+    for ax, ((t, c), title, view) in zip(axes, views):
+        ax.imshow(_rasterise(t, c, view_dir=(-view[0], view[1], -view[2]), up=(0, 1, 0)))
+        ax.set_axis_off()
+        ax.set_title(title)
+    fig.savefig(path, dpi=110, bbox_inches="tight")
+
+
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
     section(Params(), f"{out}/section.png")
     iso(Params(), f"{out}/assembly.png")
     physics_frames(Params(), f"{out}/physics.png")
     single_print_views(f"{out}/single_print.png")
+    follower_views(f"{out}/follower.png")

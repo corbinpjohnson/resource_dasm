@@ -1149,6 +1149,43 @@ class TestTheSinglePrintTest:
         assert _score(SINGLE_04, ROUND).clean < _score(SINGLE, ROUND).clean
 
 
+class TestTheFollowerKeepsAHandfulUpright:
+    """A handful in the wide throat leans over and wedges in the comb; a sliding paddle holds it upright."""
+
+    def test_a_leaning_handful_jams_and_an_upright_one_does_not(self):
+        # Why the follower exists: the same 12 cards, upright and leaning 15 degrees.
+        from single_print_test import SINGLE_04
+        def left(lean, seed):
+            rig = physics_sim.Rig(SINGLE_04, n_cards=12, conditions=Conditions(lean_deg=lean))
+            r = rig.drop(list(range(12)), random.Random(seed))
+            return len(r.stuck) + len(r.escaped)
+        assert sum(left(15.0, s) for s in (1, 3)) >= 8       # these two drops jam with a lean
+        assert sum(left(0.0, s) for s in (1, 3)) <= 2       # upright: at most an odd card on a ramp
+
+    def test_it_is_one_part_that_prints_without_supports(self):
+        from single_print_test import SINGLE, follower_as_printed
+        part = follower_as_printed(SINGLE)
+        assert part.val().isValid() and len(part.solids().vals()) == 1
+        bb = part.val().BoundingBox()
+        assert bb.zlen < 30 and max(bb.xlen, bb.ylen) < 100
+
+    def test_it_slides_from_a_full_deck_to_four_cards_without_touching_the_part(self):
+        from single_print_test import SINGLE_04, build_single, follower, follower_travel
+        p = SINGLE_04
+        body = build_single(p)
+        lo, hi = follower_travel(p)
+        inset = (p.depth - p.throat) / 2
+        assert (p.depth - inset) - lo >= p.deck_t          # room for the whole deck in front of it
+        assert (p.depth - inset) - hi <= 4 * p.card_pitch + 1e-6
+        for z in (lo, (lo + hi) / 2, hi):
+            assert not body.intersect(follower(p, z)).solids().vals()
+
+    def test_its_paddle_reaches_above_the_middle_of_the_cards(self):
+        from single_print_test import FOLLOWER, SINGLE
+        card_middle = max(SINGLE.tip_z(i) for i in range(SINGLE.n_channels)) + SINGLE.sleeve_h / 2
+        assert FOLLOWER["top"] > card_middle and FOLLOWER["low"] < SINGLE.hopper_h
+
+
 class TestKnownLimits:
     """Faults that are still there.  These tests document them; they do not excuse them."""
 
