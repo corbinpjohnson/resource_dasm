@@ -298,6 +298,50 @@ its back feet and let it drop, then onto its front feet. With the 0.25 mm nozzle
 PrusaSlicer prints one line along every blade near the tips (checked in the
 G-code), so the tips are really there.
 
+## Gated loader (replaces the hopper)
+
+The first test print showed that dropping more than a few cards in together
+jammed. In the physics engine, a handful in the 76 mm throat leans over before
+it falls, and a card leaning more than about 8 degrees wedges between the
+blades. `python gate_loader.py` exports a retrofit for the full machine to
+`out_gate_loader/`: it clips onto the rim with the old hopper's hooks, and no
+other part changes.
+
+![gated loader](gate_loader.png)
+
+| Part | Printed size | Orientation |
+|---|---|---|
+| `loader` | 99 x 101 x 90 mm | upside down, top on the bed |
+| `gate` | 80 x 113 x 14 mm | flat, grip up |
+| `follower` | 93 x 80 x 24 mm | card face down |
+
+Use: push the gate in until it stops in the front wall. Drop the cards in any
+way you like: they land on the gate, not the blades. Push the follower up
+against them so they stand upright against the back wall. Then pull the gate
+out of the back in one steady stroke. Its edge runs from the front of the deck
+to the back and lets the cards down a few at a time, each into the channel
+straight below it.
+
+How it got this way, in the physics engine:
+
+| Version | Result |
+|---|---|
+| gate on top of the old hopper | cards fall 100 mm and topple: 65 of 100 jammed |
+| gate at the rim, no follower | a part deck leaning forward jammed completely |
+| gate at the rim, follower, square edge | a channel got 9 cards in 12 drops of 20, and 2 drops left cards (once 9 wedged on a ramp) |
+| **gate at the rim, follower, edge skewed 4 degrees** | **a channel got 9 cards in 3 drops of 20; 1 drop left one card. 100 cards at 150 and 400 mm/s: 32 of 32 clean in a second set; 30 to 90 cards: 23 of 24; slow (50 mm/s) and fast (800 mm/s) pulls: 15 of 16** |
+
+With a square edge, a card straddling a blade tip had empty space in front of
+it and the deck behind it, so it always went forward into the channel that had
+just emptied. That channel got 9 cards, which sometimes do not fit. In a
+whole-deck drop no channel ever got 9. Skewing the edge releases each card over
+a few millimetres of travel, so neighbours go together, as in a whole-deck
+drop, and 9-card channels become rare.
+
+Seam-edged sleeves do better than with a whole-deck drop: 5 of 8 clean without
+rocking (about 1 in 16 for a drop), and 7 of 8 with rocking. Not tested yet: a
+real print of it.
+
 ## Size and printing
 
 Assembled: 361 wide x 158 deep x 369 tall mm (277 without the hopper). Needs a

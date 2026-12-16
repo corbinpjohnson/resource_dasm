@@ -242,9 +242,62 @@ class Conditions:
     follower_t: float = 8.0        # mm thick
     impact_ms: float = 0.0         # how long the machine takes to stop when it lands (0: instantly)
     taps: tuple = ()               # kicks (m/s, as x w z) from tapping the machine, used only if cards remain
+    gate_speed: float = 0.0        # mm/s; > 0: the deck stands in a LOADER on top of the hopper, on a
+                                   # sliding gate pulled out backwards, which lets cards go a few at a time
+    gate_t: float = 2.0            # gate thickness, mm
+    loader_h: float = 80.0         # loader walls stand this high above the gate
+    loader_tilt_deg: float = 0.0   # the loader leans back by this much: the deck rests on its back wall
+    loader_clear: float = 6.0      # loader depth = deck thickness + this
+    gate_pull: int = -1            # -1: the gate is pulled out the back (front cards go first); +1: out the front
+    gate_skew_deg: float = 0.0     # the gate's edge is turned by this much from square across the cards
+    gate_mu: float = 0.35          # friction between the gate and the card edges
+    loader_skirt: float = 0.0      # mm: the loader's back wall carries on this far below the rim, under the gate
+    loader_follower: bool = False  # a paddle holds whatever is loaded upright against the back wall
     blade_E: float = 2000.0        # Young's modulus of the blades, MPa (PETG).  The one-layer blade
                                    # tips then flex as a printed film would.  0: perfectly rigid
                                    # blades, which is pessimistic for tight decks
+
+
+def loader_geometry(p: Params, n_cards: int, c: Conditions) -> tuple[float, float, float]:
+    """Loader on top of the hopper: (back wall face, front wall face, height of the gate's top)."""
+    depth = p.n_cards * p.card_pitch + c.loader_clear       # sized for the full deck, whatever is loaded
+    back = (p.depth - depth) / 2
+    return back, back + depth, p.hopper_h + 0.2 + c.gate_t
+
+
+def loader_xml(p: Params, n_cards: int, c: Conditions) -> list[str]:
+    """A box that holds the deck square above the hopper; the gate slides under it.
+
+    Its walls start just above the gate, and lean back by loader_tilt_deg.
+    """
+    back, front, z0 = loader_geometry(p, n_cards, c)
+    if c.loader_follower:                           # the paddle's face, up against the front card
+        front = back + 0.3 + n_cards * p.card_pitch + 0.4
+    t, h = 3.0, c.loader_h
+    s = math.tan(math.radians(c.loader_tilt_deg)) * h       # how far back the top of a wall is
+    zb = z0 + 0.3
+    out = []
+    for w, sg in ((back, -1), (front, 1)):
+        pts = [(w, zb), (w - s, zb + h), (w - s + sg * t, zb + h), (w + sg * t, zb)]
+        out.append(_quad_geom(pts, -p.cx - t, p.cx + t))
+    for sg in (-1, 1):
+        a, b = sorted((sg * p.cx, sg * (p.cx + t)))
+        out.append(_box(a, b, back - s - t - 5, front + t + 5, zb, zb + h))
+    if c.loader_skirt > 0:
+        out.append(_box(-p.cx, p.cx, back - t, back, -c.loader_skirt, -0.2))
+    return out
+
+
+def _quad_geom(pts_wz, x0, x1) -> str:
+    """A wall whose (w, z) section is a parallelogram, as a rotated box."""
+    (w0, z0), (w1, z1), (w2, z2), (w3, z3) = pts_wz
+    cw, cz = (w0 + w1 + w2 + w3) / 4, (z0 + z1 + z2 + z3) / 4
+    length = math.hypot(w1 - w0, z1 - z0)
+    thick = abs(w3 - w0)
+    ang = math.atan2(-(w1 - w0), z1 - z0)                       # rotation about x from vertical
+    q = (math.cos(ang / 2), math.sin(ang / 2), 0, 0)
+    return (f'<geom type="box" pos="{(x0 + x1) / 2 * MM} {cw * MM} {cz * MM}" quat="{q[0]} {q[1]} {q[2]} {q[3]}" '
+            f'size="{abs(x1 - x0) / 2 * MM} {thick * math.cos(ang) / 2 * MM} {length / 2 * MM}"/>')
 
 
 def build_xml(p: Params, n_cards: int, timestep: float, c: Conditions = Conditions()) -> str:
@@ -293,6 +346,12 @@ def build_xml(p: Params, n_cards: int, timestep: float, c: Conditions = Conditio
         fx, fw, fh = c.follower_x / 2 * MM, c.follower_w / 2 * MM, c.follower_t / 2 * MM
         cards += (f'\n<body name="follower"><freejoint/><geom type="box" size="{fx} {fw} {fh}" '
                   f'mass="{c.follower_mass}" friction="0.3 0.001 0.0001" rgba="0.8 0.3 0.3 1"/></body>')
+    if c.gate_speed > 0:
+        static = static + loader_xml(p, n_cards, c)
+        g = 150.0
+        cards += (f'\n<body name="gate" mocap="true" pos="0 0 -1">'
+                  f'<geom type="box" size="{(p.cx + 5) * MM} {g / 2 * MM} {c.gate_t / 2 * MM}" pos="0 {c.gate_pull * g / 2 * MM} 0" '
+                  f'friction="{c.gate_mu} 0.001 0.0001" rgba="0.9 0.5 0.2 1"/></body>')
     tc = 4 * timestep
     tilt = math.radians(p.machine_tilt_deg + c.tilt_deg)     # the machine leans back: gravity is tilted in its frame
     return f"""
@@ -521,6 +580,39 @@ class Rig:
             q[:] = [rng.uniform(-c.x_jitter, c.x_jitter) * MM,
                     (w_top + shift / 2) * MM,
                     (z0 - (1 - math.cos(lean)) * p.sleeve_h / 2) * MM, *quat]
+        gate_end = None
+        if c.gate_speed > 0:
+            # The deck stands on the gate in the loader, leaning on its back wall.
+            back, front, gz = loader_geometry(p, self.n, c)
+            # A part deck can lean further (lean_deg > 0: back, < 0: forward onto the front wall),
+            # as far as the loader's walls let it.
+            tilt = math.radians(c.loader_tilt_deg)
+            slack = (front - back) * math.cos(tilt) - len(deck) * p.card_pitch
+            lim = math.asin(max(min(slack / p.sleeve_h, 1.0), 0.0))
+            rel = max(-lim, min(lim, math.radians(c.lean_deg)))      # lean relative to the loader's walls
+            th = tilt + rel
+            quat = [math.cos(th / 2), math.sin(th / 2), 0, 0]
+            start = back + (0.3 if offset is None else offset) + max(0.0, math.sin(rel) * p.sleeve_h)
+            for k, card in enumerate(deck):
+                wb = start + k * p.card_pitch                         # bottom edge, back face
+                a = self.qadr[card]
+                d.qpos[a: a + 7] = [rng.uniform(-c.x_jitter, c.x_jitter) * MM,
+                                    (wb + c.card_t / 2 * math.cos(th) - math.sin(th) * p.sleeve_h / 2) * MM,
+                                    (gz + 0.05 + math.cos(th) * p.sleeve_h / 2 + math.sin(th) * c.card_t / 2) * MM,
+                                    *quat]
+            gid = self.model.body_mocapid[mj.mj_name2id(self.model, mj.mjtObj.mjOBJ_BODY, "gate")]
+            reach = math.tan(math.radians(abs(c.gate_skew_deg))) * (p.cx + 5)
+            g_from, g_to = ((front + 1.0 + reach, back - 8.0 - reach) if c.gate_pull < 0
+                            else (back - 1.0 - reach, front + 8.0 + reach))
+            gate_end = abs(g_from - g_to) / c.gate_speed
+
+            def place_gate(t):
+                edge = g_from + c.gate_pull * c.gate_speed * min(t, gate_end)
+                d.mocap_pos[gid] = [0.0, edge * MM, (gz - c.gate_t / 2) * MM]
+                a = math.radians(c.gate_skew_deg)
+                d.mocap_quat[gid] = [math.cos(a / 2), 0.0, 0.0, math.sin(a / 2)]
+            place_gate(0.0)
+            mj.mj_forward(self.model, d)
         if c.follower_mass > 0:
             mod = self.model
             fb = mj.mj_name2id(mod, mj.mjtObj.mjOBJ_BODY, "follower")
@@ -539,6 +631,8 @@ class Rig:
         def settle(until):
             t_quiet = 0.0
             while d.time < until:
+                if gate_end is not None:
+                    place_gate(d.time)
                 mj.mj_step(self.model, d, steps_per_check)
                 pos = self.card_pos()
                 for card in deck:
@@ -546,10 +640,10 @@ class Rig:
                         res.lane[card] = p.lane_of(pos[card, 1] / MM, pos[card, 2] / MM)
                 speed = np.abs(self.card_vel()[active]).max()
                 t_quiet = t_quiet + 0.01 if speed < 0.01 else 0.0
-                if t_quiet > 0.15:
+                if t_quiet > 0.15 and (gate_end is None or d.time > gate_end):
                     return
 
-        settle(max_time)
+        settle(max_time + (gate_end or 0.0))
         # A tap on the machine moves it briefly; in its own frame every loose
         # card gets the opposite kick.  Done only if a card is left in the comb.
         for action in c.taps:
