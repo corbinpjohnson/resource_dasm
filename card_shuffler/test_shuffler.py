@@ -1186,104 +1186,97 @@ class TestTheFollowerKeepsAHandfulUpright:
         assert FOLLOWER["top"] > card_middle and FOLLOWER["low"] < SINGLE.hopper_h
 
 
-class TestTheGatedLoader:
-    """A retrofit for the full machine: the deck stands on a sliding gate at the rim and goes down a few cards at a time.
+def _fits():
+    import gate_loader
+    return {"one": gate_loader.one_piece_fit(), "full": gate_loader.full_fit()}
 
-    It replaces the hopper; nothing else changes.  Read top to bottom: what it
-    is, then each way the first versions failed in the physics engine, then
-    how the final one does.
+
+@pytest.fixture(scope="module")
+def machines():
+    """What each fit of the loader is mounted on."""
+    from single_print_test import SINGLE_04, build_single
+    return {"one": {"print": build_single(SINGLE_04)},
+            "full": {k: v for k, v in build_parts(P).items() if k != "hopper"}}
+
+
+@pytest.mark.parametrize("name", ["one", "full"])
+class TestTheGatedLoaderFits:
+    """The gated loader as an object, on the one-piece print and on the 40-part machine."""
+
+    def test_each_part_is_one_solid_that_fits_the_printer(self, name):
+        import gate_loader as gl
+        for part, solid in gl.parts(_fits()[name]).items():
+            assert solid.val().isValid() and len(solid.solids().vals()) == 1, part
+            bb = gl.as_printed(part, solid).val().BoundingBox()
+            assert max(bb.xlen, bb.ylen, bb.zlen) <= 250
+
+    def test_nothing_collides_wherever_the_gate_and_follower_are(self, name, machines):
+        import gate_loader as gl
+        f = _fits()[name]
+        loader = gl.build_loader(f)
+        gates = [gl.build_gate(f, e) for e in (f.closed, (f.closed + f.opened) / 2, f.opened)]
+        followers = [gl.build_follower(f, w) for w in gl.follower_travel(f)]
+        for moving in gates + followers:
+            assert not loader.intersect(moving).solids().vals()
+        for part in [loader] + gates + followers:
+            for other, solid in machines[name].items():
+                assert not part.intersect(solid).solids().vals(), other
+
+    def test_closed_the_gate_is_the_whole_floor_and_open_it_is_clear_of_the_cards(self, name):
+        f = _fits()[name]
+        assert f.closed - f.reach > f.front
+        assert f.opened + f.reach < f.back
+        assert f.gate_half > f.machine.cx + 1.0          # its edges rest on something
+
+    def test_it_holds_a_full_deck(self, name):
+        f = _fits()[name]
+        assert f.capacity >= {"one": 95, "full": 100}[name]
+
+
+class TestTheGatedLoader:
+    """How it behaves.  Every drop has its own sleeve thickness, deck position and pull speed.
+
+    Compare "left", the cards left in the machine after each drop: a single
+    card can be lifted out; a wedge of eight or more is a jam.
     """
 
-    @pytest.fixture(scope="class")
-    def gl(self):
-        import gate_loader
-        return gate_loader
+    ONE = property(lambda self: _fits()["one"])
+    FULL = property(lambda self: _fits()["full"])
 
-    @pytest.fixture(scope="class")
-    def machine(self):
-        return {k: v for k, v in build_parts(P).items() if k != "hopper"}
+    def test_a_handful_dropped_in_loose_jams_without_it(self):
+        def left(lean, seed):
+            rig = physics_sim.Rig(self.ONE.machine, n_cards=12, conditions=Conditions(lean_deg=lean, release_height=20.0))
+            return len(rig.drop(list(range(12)), random.Random(seed)).stuck)
+        assert max(left(lean, s) for lean in (-30.0, 30.0) for s in (1, 2, 3)) >= 8
 
-    # --- the parts -----------------------------------------------------------
-    def test_three_single_solids_that_fit_the_printer(self, gl):
-        for name, solid in gl.parts(P).items():
-            assert solid.val().isValid() and len(solid.solids().vals()) == 1, name
-            bb = gl.as_printed(name, solid).val().BoundingBox()
-            assert max(bb.xlen, bb.ylen, bb.zlen) <= 250 and bb.zmin == pytest.approx(0, abs=1e-6), name
+    def test_a_handful_goes_through_clean_with_it(self):
+        from gate_loader import varied_drops
+        left = varied_drops(self.ONE, 12, range(40, 48))
+        assert left.count(0) >= 7 and max(left) <= 2
 
-    def test_it_clips_onto_the_machine_where_the_hopper_was_without_touching_anything(self, gl, machine):
-        loader, (closed, opened) = gl.build_loader(P), gl.gate_travel(P)
-        movers = [loader, gl.build_gate(P, closed), gl.build_gate(P, opened),
-                  gl.build_follower(P, gl.follower_travel(P)[1])]
-        for m in movers:
-            for name, part in machine.items():
-                assert not m.intersect(part).solids().vals(), name
+    def test_the_full_machine_takes_a_whole_deck_clean(self):
+        from gate_loader import varied_drops
+        left = varied_drops(self.FULL, 100, range(100, 108))
+        assert left.count(0) >= 7 and max(left) <= 1
 
-    def test_the_gate_slides_all_the_way_without_touching_the_loader(self, gl):
-        loader, (closed, opened) = gl.build_loader(P), gl.gate_travel(P)
-        for k in range(5):
-            edge = closed + (opened - closed) * k / 4
-            assert not loader.intersect(gl.build_gate(P, edge)).solids().vals()
+    def test_the_one_piece_print_leaves_odd_cards_from_a_whole_deck_but_few_from_half_of_one(self):
+        # Its 0.42 mm blade tips are stiffer than the machine's 0.15 mm film, so single
+        # cards perch.  Measured over 24 drops: 90 cards 12 clean, worst 6; 40 cards 22 clean, worst 1.
+        from gate_loader import varied_drops
+        whole = varied_drops(self.ONE, 90, range(100, 108))
+        half = varied_drops(self.ONE, 40, range(100, 108))
+        assert sum(whole) <= 0.03 * 90 * 8
+        assert half.count(0) >= 6 and max(half) <= 2
 
-    def test_closed_the_gate_is_the_whole_floor_and_open_it_is_all_behind_the_back_wall(self, gl):
-        back, front = gl.depth_range(P)
-        closed, opened = gl.gate_travel(P)
-        reach = gl._tan() * gl.gate_half_w(P)
-        assert closed - reach > front                  # the skewed edge is past the front wall everywhere
-        assert opened + reach < back                   # and behind the back wall everywhere
-        assert gl.gate_half_w(P) > P.cx                # it rests on the collar beyond the opening
+    def test_against_the_old_back_position_the_last_cards_can_wedge(self):
+        # 5 mm further back they go down the end channels, whose tips are lowest.
+        from gate_loader import varied_drops
+        old = replace(self.ONE, back=6.55, skew_deg=0.0)
+        assert max(varied_drops(old, 90, range(20, 36), speed=150.0)) >= 6
 
-    def test_the_gate_lies_at_the_rim_and_the_loader_is_the_old_throat(self, gl):
-        back, front = gl.depth_range(P)
-        assert front - back == pytest.approx(P.throat)
-        assert gl.GATE["gate_t"] + gl.GATE["groove_clear"] < 3.0
-
-    def test_the_follower_reaches_from_four_cards_to_a_full_deck(self, gl):
-        back, _ = gl.depth_range(P)
-        lo, hi = gl.follower_travel(P)
-        loader = gl.build_loader(P)
-        assert lo - back <= 4 * P.card_pitch + 1e-6 and hi - back >= P.deck_t
-        for f in (lo, hi):
-            assert not loader.intersect(gl.build_follower(P, f)).solids().vals()
-
-    # --- how the first versions failed --------------------------------------
-    def test_a_gate_on_top_of_the_old_hopper_lets_the_cards_fall_too_far_and_they_topple(self):
-        rig = physics_sim.Rig(P, conditions=Conditions(gate_speed=100.0))
-        r = rig.drop(list(range(rig.n)), random.Random(1))
-        assert len(r.stuck) + len(r.escaped) > 30
-
-    def test_without_the_follower_a_part_deck_leaning_forward_jams(self, gl):
-        p, c = gl.sim_setup(speed=150.0, lean_deg=-15.0)
-        rig = physics_sim.Rig(p, n_cards=30, conditions=replace(c, loader_follower=False, gate_skew_deg=0.0))
-        r = rig.drop(list(range(30)), random.Random(1))
-        assert len(r.stuck) > 20
-
-    def test_with_a_square_edge_straddling_cards_overfill_a_channel(self, gl):
-        # The card on a blade tip goes forward into the channel that has just
-        # emptied, so a channel gets 9 cards, and 9 can wedge on its ramp.  A
-        # whole-deck drop never puts 9 in a channel.  Skewing the edge makes it rare.
-        seeds = range(11, 31)
-        square = gl.overfill_scan(0.0, seeds)
-        skewed = gl.overfill_scan(gl.GATE["skew_deg"], seeds)
-        overfull = lambda runs: sum(most >= 9 for most, _ in runs)
-        assert overfull(square) >= 8
-        assert overfull(skewed) <= overfull(square) / 3
-        assert max(left for _, left in skewed) <= 2           # never the 9-card wedge
-
-    # --- how the final one does --------------------------------------------
-    def test_a_full_deck_goes_through_clean_at_a_steady_pull(self, gl):
-        p, c = gl.sim_setup(speed=300.0)
-        assert physics_sim.evaluate(p, c, range(61, 69)).clean >= 7
-
-    def test_a_handful_or_a_part_deck_goes_through_clean(self, gl):
-        p, c = gl.sim_setup(speed=150.0)
-        for n in (30, 60):
-            assert physics_sim.evaluate(p, c, range(61, 65), n_cards=n).clean >= 3
-
-    def test_seam_edged_sleeves_do_better_than_dropping_the_whole_deck(self, gl):
-        p, c = gl.sim_setup(speed=300.0, card_bottom="seam")
-        gated = physics_sim.evaluate(p, c, range(51, 59))
-        dropped = _score(P, Conditions(card_bottom="seam"), drops=8)
-        assert gated.clean > dropped.clean
+    def test_pull_it_briskly_a_slow_pull_topples_the_end_of_the_deck(self):
+        from gate_loader import varied_drops
+        assert max(varied_drops(self.ONE, 90, range(20, 32), speed=50.0)) >= 6
 
 
 class TestKnownLimits:

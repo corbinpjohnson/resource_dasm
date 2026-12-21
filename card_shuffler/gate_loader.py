@@ -1,177 +1,192 @@
-"""A gated loader for the full machine: lets the deck down a few cards at a time.
+"""A gated loader: hold any handful of cards upright, then let it down in one pull.
 
-It replaces the hopper and clips onto the same rim with the same hooks; no
-other part changes.  Three printed parts:
+Three printed parts, in two fits:
 
-* the LOADER: a box as deep as the old throat (76 mm) standing on the rim,
-  with a groove at the foot of each side wall and a slot under its back wall;
-* the GATE: a 2 mm plate that slides in the grooves and forms the loader's
-  floor, just above the blade tips.  Its leading edge is skewed by 4 degrees;
-* the FOLLOWER: a paddle on a saddle over the loader's side walls.
+* fit "one":   slips over the 40 mm hopper of the one-piece print
+               (single_print_test.py).  Nothing is cut or reprinted.
+* fit "full":  takes the place of the hopper on the 40-part machine.
 
-Use: close the gate (push it in until it stops in the front wall), drop the
-cards in any way you like (they land on the gate, not on the blades), push
-the follower up against them so they stand upright against the back wall,
-then pull the gate out of the back in one steady stroke.  The gate's edge
-runs from the front of the deck to the back and lets the cards down a few at
-a time, each straight into the channel below it.
+LOADER    a box with no floor and a slot through its foot, front to back.
+GATE      a 2 mm plate that slides in that slot: the floor.
+FOLLOWER  a paddle on a saddle over the side walls.
 
-Why it looks like this (each found in the physics engine, see the tests):
+Use: push the gate in until its rib meets the back wall.  Drop the cards in;
+they land on the gate, not on the blades.  Slide the follower up against them
+so they stand against the back wall.  Pull the gate out of the back BRISKLY,
+in about a quarter of a second.  Its edge lets the cards down front to back.
 
-* A handful of cards in the old 76 mm throat leans over, and a card leaning
-  more than about 8 degrees wedges between the blades.  On the closed gate
-  the follower squares any number of cards first.
-* The gate has to be at the rim.  A gate on top of the old hopper let the
-  cards fall 100 mm and they toppled: 65 of 100 jammed.
-* With a square edge, a card that straddles a blade tip has nothing in front
-  of it (those cards have gone) and the deck behind it, so it always went
-  forward into the channel that had just emptied.  Channels then got 9 cards
-  instead of 7 or 8, and 9 do not fit: about one drop in 15 left 9 cards
-  wedged on a ramp.  Skewing the edge by 4 degrees releases each card over a
-  few millimetres of travel, so neighbours go together and push straddlers
-  both ways, as in a whole-deck drop.
+What the physics engine showed (tests: TestTheGatedLoader):
+
+* Loose cards jam because they lean: beyond about 8 degrees they wedge
+  between the blades.  Hence gate and follower.
+* The back wall stands 12 mm in from the back of the comb.  5 mm further back,
+  the last cards went down the end channels, whose blade tips are lowest, and
+  8 to 11 of them could wedge on a ramp.
+* Pulled slowly (50 mm/s) the end of the deck topples into the space the
+  others have left.
+* What did NOT help: a guide chute moving with the gate (jammed everything),
+  dividers under the gate, and stops at the ramps' top ends.
 
 Usage:  python gate_loader.py [out_dir]     (default: out_gate_loader)
 """
 
 from __future__ import annotations
 
-from dataclasses import replace
+import math
+from dataclasses import dataclass, replace
 
 from shuffler_design import Params, _box, _prism
 
-GATE = dict(
-    loader_h=80.0,      # loader walls above the rim
-    side_t=8.0,         # side walls: thick enough to hold the gate groove
-    end_t=2.4,          # front and back walls (as the old hopper: clears the tie-bar wedges)
-    gate_t=2.0,         # gate thickness
-    groove=5.5,         # groove reaches this far into each side wall
-    groove_clear=0.5,   # above the gate, and between gate and groove ends
-    skew_deg=4.0,       # the gate's leading edge, turned from square across the cards
-    handle_h=14.0,      # grip at the back end of the gate
-    handle_len=22.0,    # how far the gate sticks out behind the loader when closed
-)
+
+@dataclass(frozen=True)
+class Fit:
+    name: str
+    machine: Params
+    base: float          # height of the surface the gate slides on, above the rim
+    front: float         # inside face of the front wall
+    outer: float         # outside of the loader's side walls
+    groove_out: float    # the gate's slot reaches this far from the centre
+    back: float = 12.0   # inside face of the back wall: keeps the deck off the end channels
+    wall_h: float = 80.0
+    end_t: float = 2.4
+    gate_t: float = 2.0
+    slot: float = 2.5    # height of the gate's slot
+    skew_deg: float = 4.0
+    paddle_t: float = 3.0
+
+    @property
+    def gate_half(self) -> float:
+        return self.groove_out - 0.4
+
+    @property
+    def reach(self) -> float:
+        """How far the corners of the skewed edge run ahead of and behind its middle."""
+        return math.tan(math.radians(self.skew_deg)) * self.gate_half
+
+    @property
+    def closed(self) -> float:
+        return self.front + 0.5 + self.reach
+
+    @property
+    def opened(self) -> float:
+        return self.back - 1.0 - self.reach
+
+    @property
+    def capacity(self) -> int:
+        """Cards that fit between the back wall and the follower."""
+        return int((self.front - self.paddle_t - self.back - 0.2) / self.machine.card_pitch)
 
 
-def depth_range(p: Params) -> tuple[float, float]:
-    """Inside faces of the loader's back and front walls (the old throat: deck + 6 mm)."""
-    back = (p.depth - p.throat) / 2
-    return back, p.depth - back
+def full_fit(p: Params = Params()) -> Fit:
+    return Fit("full", p, base=0.0, front=85.5, outer=p.cx + 8.0, groove_out=p.cx + 5.5)
 
 
-def _tan(g: dict = GATE) -> float:
-    import math
-    return math.tan(math.radians(g["skew_deg"]))
+def one_piece_fit(p: Params | None = None) -> Fit:
+    from single_print_test import SINGLE_04
+    p = p or SINGLE_04
+    hopper_out = p.cx + p.hopper_t
+    return Fit("one", p, base=p.hopper_h, front=(p.depth + p.throat) / 2,
+               outer=hopper_out + 3.3, groove_out=hopper_out + 0.1)
 
 
-def gate_half_w(p: Params, g: dict = GATE) -> float:
-    return p.cx + g["groove"] - g["groove_clear"]
-
-
-def gate_travel(p: Params, g: dict = GATE) -> tuple[float, float]:
-    """Where the middle of the gate's edge is when closed and when fully open."""
-    back, front = depth_range(p)
-    reach = _tan(g) * gate_half_w(p, g)
-    return front + 0.5 + reach, back - 1.0 - reach
-
-
-def build_loader(p: Params, g: dict = GATE):
-    """The loader in its assembled position: x across, y up from the rim, z = depth."""
-    import cadquery as cq
-    H, st, et = g["loader_h"], g["side_t"], g["end_t"]
-    gc = g["gate_t"] + g["groove_clear"]               # gate slot height
-    back, front = depth_range(p)
-    out, t = p.px + p.fit, p.hopper_t
+def build_loader(f: Fit):
+    p, slot, top = f.machine, f.base + f.slot, f.base + f.wall_h
+    w0, w1 = -f.end_t, p.depth + f.end_t
     body = None
     for sg in (-1, 1):
-        x = lambda v: sg * v
-        groove_out = p.cx + g["groove"]
-        flare = 6.0 + (out + t - p.cx - st)              # where the wall flares out to the lug, at 45 degrees
-        pts = [(p.cx, gc), (p.cx, H), (p.cx + st, H), (p.cx + st, flare), (out + t, 6.0),
-               (out + t, -p.tab_h), (out, -p.tab_h), (out, 0.0), (groove_out, 0.0), (groove_out, gc)]
-        side = _prism([(x(a), b) for a, b in pts], -et, p.depth + et)
+        if f.name == "full":            # stands on the collar and hooks over the tower, like the old hopper
+            out, t = p.px + p.fit, p.hopper_t
+            pts = [(p.cx, slot), (p.cx, top), (f.outer, top), (f.outer, 6.0 + out + t - f.outer), (out + t, 6.0),
+                   (out + t, -p.tab_h), (out, -p.tab_h), (out, 0.0), (f.groove_out, 0.0), (f.groove_out, slot)]
+            side = _prism([(sg * x, z) for x, z in pts], w0, w1).union(_box(*p.hopper_lug(sg)))
+            for front in (False, True):
+                hook, a, b = p.hopper_return(sg, front)
+                side = side.union(_prism([(x, z) for x, z in hook], a, b))
+        else:                           # legs outside the hopper stand on the rim; lips stop it sliding off
+            foot = 2.9                  # the fan lifts the four corners of the print's rim this much: stand on them
+            leg = p.cx + p.hopper_t + 0.3
+            pts = [(p.cx, slot), (p.cx, top), (f.outer, top), (f.outer, foot), (leg, foot), (leg, slot)]
+            lip = [(f.outer, f.base - 1.0), (leg, f.base - 1.0), (leg - 4.7, f.base - 5.7), (leg - 4.7, foot), (f.outer, foot)]
+            a, b = w0 - 0.3, w1 + 0.3
+            side = _prism([(sg * x, z) for x, z in pts], a - 3.0, b + 3.0)
+            for u, v in ((a - 3.0, a), (b, b + 3.0)):
+                side = side.union(_prism([(sg * x, z) for x, z in lip], u, v))
         body = side if body is None else body.union(side)
-        for front_end in (False, True):
-            hook, w0, w1 = p.hopper_return(sg, front_end)
-            body = body.union(_prism(hook, w0, w1))
-        body = body.union(_box(*p.hopper_lug(sg)))
-    reach = p.cx + st
-    body = body.union(_box(-reach, reach, gc, H, -et, back))                 # back wall, over the gate slot
-    front_wall = _box(-reach, reach, 0.0, H, front, p.depth + et)
-    closed, _ = gate_travel(p, g)
-    pocket = _box(-(p.cx + g["groove"]), p.cx + g["groove"], -1.0, gc, front - 1.0,
-                  closed + _tan(g) * gate_half_w(p, g) + g["groove_clear"])
-    body = body.union(front_wall.cut(pocket))
-    # nothing may hang inside the collar
-    return body.cut(_box(-p.cx, p.cx, -60, 0, -60, p.depth + 60))
-
-
-def build_gate(p: Params, edge: float | None = None, g: dict = GATE):
-    """The gate with the middle of its leading edge at depth `edge` (default: closed)."""
-    closed, _ = gate_travel(p, g)
-    edge = closed if edge is None else edge
-    hw, tan = gate_half_w(p, g), _tan(g)
-    back_end = edge - (closed + g["end_t"] + g["handle_len"])          # closed: sticks out behind the loader
-    import cadquery as cq
-    outline = [(-hw, edge - tan * hw), (hw, edge + tan * hw), (hw, back_end), (-hw, back_end)]
-    plate = cq.Workplane("XY").polyline([(x, -w) for x, w in outline]).close().extrude(g["gate_t"])
-    plate = plate.rotate((0, 0, 0), (1, 0, 0), -90)                    # (x, -w) in XY, up z  ->  x, w, up y
-    grip = _box(-hw, hw, 0.0, g["handle_h"], back_end, back_end + 3.0)
-    return plate.union(grip)
-
-
-def build_follower(p: Params, face: float, g: dict = GATE):
-    """Paddle with its card face at depth `face`, pushing the cards back (towards smaller depth)."""
-    from single_print_test import FOLLOWER
-    f = FOLLOWER
-    t, c = f["face_t"], f["clear"]
-    wall_out = p.cx + g["side_t"] + f["wall_clear"]
-    paddle = _box(-p.cx + c, p.cx - c, g["gate_t"] + g["groove_clear"] + 1.0, g["loader_h"] + f["saddle_t"],
-                  face, face + t)
-    y0 = g["loader_h"] + f["wall_clear"]
-    saddle = _box(-wall_out - f["saddle_t"], wall_out + f["saddle_t"], y0, y0 + f["saddle_t"], face, face + f["saddle_d"])
-    body = paddle.union(saddle)
-    for sg in (-1, 1):
-        a, b = sorted((sg * wall_out, sg * (wall_out + f["saddle_t"])))
-        body = body.union(_box(a, b, y0 - f["lip_h"], y0 + f["saddle_t"], face, face + f["saddle_d"]))
+    for u, v in ((w0, f.back), (f.front, w1)):                     # end walls, over the slot
+        body = body.union(_box(-f.outer, f.outer, slot, top, u, v))
+    if f.name == "full":
+        body = body.cut(_box(-p.cx, p.cx, -60, 0, -60, p.depth + 60))
     return body
 
 
-def follower_travel(p: Params, g: dict = GATE) -> tuple[float, float]:
-    """Card face: from 4 cards against the back wall to a full deck."""
-    back, _ = depth_range(p)
-    return back + 4 * p.card_pitch, back + p.deck_t + 0.5
+def build_gate(f: Fit, edge: float | None = None):
+    """The gate, the middle of its edge at depth `edge` (default: closed)."""
+    import cadquery as cq
+    edge = f.closed if edge is None else edge
+    hw = f.gate_half
+    shift = edge - f.closed
+    rear = -f.end_t - 30.0 + shift
+    outline = [(-hw, edge - f.reach), (hw, edge + f.reach), (hw, rear), (-hw, rear)]
+    plate = (cq.Workplane("XY").polyline([(x, -w) for x, w in outline]).close().extrude(f.gate_t)
+             .rotate((0, 0, 0), (1, 0, 0), -90))
+    grip = _box(-hw, hw, 0.0, 14.0, rear, rear + 3.0)
+    stop_w = (-f.end_t if f.name == "full" else -f.end_t - 3.3) - 0.3 + shift
+    stop = _box(-hw, hw, 0.0, 5.0, stop_w - 2.0, stop_w)           # rib that meets the loader when closed
+    return plate.union(grip).union(stop).translate((0, f.base, 0))
+
+
+def build_follower(f: Fit, face: float):
+    """Paddle with its card face at depth `face`; the cards are behind it."""
+    p, top = f.machine, f.base + f.wall_h
+    wall = f.outer + 0.5
+    y0 = top + 0.5
+    body = _box(-p.cx + 0.6, p.cx - 0.6, f.base + f.slot + 1.0, y0 + 3.0, face, face + f.paddle_t)
+    body = body.union(_box(-wall - 3.0, wall + 3.0, y0, y0 + 3.0, face, face + 24.0))
+    for sg in (-1, 1):
+        a, b = sorted((sg * wall, sg * (wall + 3.0)))
+        body = body.union(_box(a, b, y0 - 12.0, y0 + 3.0, face, face + 24.0))
+    return body
+
+
+def follower_travel(f: Fit) -> tuple[float, float]:
+    return f.back + 4 * f.machine.card_pitch, f.front - f.paddle_t
 
 
 # --- the same thing in the physics engine -----------------------------------
-def sim_setup(p: Params = Params(), speed: float = 300.0, **conditions):
-    """Params and Conditions that model this loader in physics_sim (the old hopper removed)."""
+def sim_setup(f: Fit, speed: float = 400.0, **conditions):
     from physics_sim import Conditions
-    c = Conditions(gate_speed=speed, gate_t=GATE["gate_t"], loader_h=GATE["loader_h"],
-                   loader_clear=p.throat_clear, loader_follower=True, gate_skew_deg=GATE["skew_deg"], **conditions)
-    return replace(p, hopper_h=0.0), c
+    p = replace(f.machine, hopper_h=0.0) if f.name == "full" else f.machine
+    settings = dict(gate_speed=speed, gate_t=f.gate_t, loader_h=f.wall_h, loader_back=f.back,
+                    loader_follower=True, gate_skew_deg=f.skew_deg)
+    return p, Conditions(**{**settings, **conditions})
 
 
-def _fullest_channel(args) -> tuple[int, int]:
-    skew, seed, speed = args
+def _varied_drop(args) -> int:
     import random
-    from collections import Counter
-    import physics_sim
-    p, c = sim_setup(speed=speed)
-    r = physics_sim.Rig(p, conditions=replace(c, gate_skew_deg=skew)).drop(list(range(p.n_cards)), random.Random(seed))
-    return max(Counter(r.lane.values()).values()), len(r.stuck) + len(r.escaped)
+    from physics_sim import Rig
+    f, n, seed, overrides = args
+    rng = random.Random(1000 + seed)
+    settings = {"speed": 400.0, **overrides}
+    settings["speed"] *= rng.uniform(0.6, 1.6)
+    p, c = sim_setup(f, card_t=rng.uniform(0.55, 0.65), **settings)
+    r = Rig(p, n_cards=n, conditions=c).drop(list(range(n)), random.Random(seed), offset=rng.uniform(0.1, 1.0))
+    return len(r.stuck) + len(r.escaped)
 
 
-def overfill_scan(skew: float, seeds, speed: float = 400.0, workers: int = 4) -> list[tuple[int, int]]:
-    """(most cards in any one channel, cards left) for each drop of a full deck."""
+def varied_drops(f: Fit, n: int, seeds, workers: int = 4, **overrides) -> list[int]:
+    """Cards left after each drop, with a different sleeve thickness, deck position and pull speed every time."""
     from multiprocessing import Pool
     with Pool(workers) as pool:
-        return pool.map(_fullest_channel, [(skew, s, speed) for s in seeds])
+        return pool.map(_varied_drop, [(f, n, s, overrides) for s in seeds], chunksize=1)
 
 
 # --- printing ---------------------------------------------------------------
+def parts(f: Fit) -> dict:
+    return {"loader": build_loader(f), "gate": build_gate(f), "follower": build_follower(f, follower_travel(f)[1])}
+
+
 def as_printed(name: str, solid):
-    """loader: upside down, its top on the bed.  gate: flat, grip up.  follower: card face down."""
+    """loader: upside down.  gate: flat, grip up.  follower: card face down.  No supports."""
     if name == "loader":
         solid = solid.rotate((0, 0, 0), (1, 0, 0), -90)
     elif name == "gate":
@@ -180,23 +195,20 @@ def as_printed(name: str, solid):
     return solid.translate((-bb.xmin, -bb.ymin, -bb.zmin))
 
 
-def parts(p: Params = Params()) -> dict:
-    back, _ = depth_range(p)
-    return {"loader": build_loader(p), "gate": build_gate(p), "follower": build_follower(p, back + p.deck_t + 0.5)}
-
-
-def export(out_dir: str = "out_gate_loader", p: Params = Params()) -> None:
+def export(out_dir: str = "out_gate_loader") -> None:
     import os
     import cadquery as cq
-    os.makedirs(out_dir, exist_ok=True)
-    for name, solid in parts(p).items():
-        part = as_printed(name, solid)
-        cq.exporters.export(part, os.path.join(out_dir, f"{name}.stl"), tolerance=0.02)
-        cq.exporters.export(part, os.path.join(out_dir, f"{name}.step"))
+    for f, sub in ((one_piece_fit(), "one_piece"), (full_fit(), "full_machine")):
+        d = os.path.join(out_dir, sub)
+        os.makedirs(d, exist_ok=True)
+        for name, solid in parts(f).items():
+            for ext in ("stl", "step"):
+                cq.exporters.export(as_printed(name, solid), os.path.join(d, f"{name}.{ext}"),
+                                    **({"tolerance": 0.02} if ext == "stl" else {}))
 
 
 if __name__ == "__main__":
     import sys
     out = sys.argv[1] if len(sys.argv) > 1 else "out_gate_loader"
     export(out)
-    print(f"exported loader, gate and follower to {out}/")
+    print(f"exported both fits to {out}/")

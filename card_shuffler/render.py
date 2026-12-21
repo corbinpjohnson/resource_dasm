@@ -246,51 +246,37 @@ def follower_views(path: str) -> None:
 
 
 def gate_loader_views(path: str) -> None:
-    """The gated loader on top of the full machine: closed with a deck in it, half open, and the three parts."""
+    """The gated loader on the one-piece print: closed with a deck in it, cut through half open, and its parts."""
     import gate_loader as gl
+    from single_print_test import build_single
     from shuffler_design import _box
-    p = Params()
-    parts = build_parts(p)
-    top = None
-    for name in [f"slice_{i:02d}" for i in range(p.n_channels)] + ["upper_front", "upper_back"]:
-        s = parts[name].cut(_box(-400, 400, -400, -70, -400, 400))
-        top = s if top is None else top.union(s)
-    back, front = gl.depth_range(p)
-    closed, opened = gl.gate_travel(p)
-    loader = gl.build_loader(p)
-    cols = {"machine": "#9ec1e6", "loader": "#b8d8a8", "gate": "#f0a04b", "follower": "#e07b39", "cards": "#d9534f"}
+    f = gl.one_piece_fit()
+    p = f.machine
+    machine, loader = build_single(p), gl.build_loader(f)
+    cols = {"machine": "#9ec1e6", "loader": "#b8d8a8", "gate": "#f0a04b", "follower": "#8e6bbf", "cards": "#d9534f"}
+    n = 90
+    follower = gl.build_follower(f, f.back + 0.5 + n * p.card_pitch)
 
-    def deck(n, w0, z0):
-        out = None
-        for k in range(n):
-            w = w0 + k * p.card_pitch + 0.05
-            c = _box(-p.sleeve_w / 2, p.sleeve_w / 2, z0, z0 + p.sleeve_h, w, w + p.card_pitch - 0.1)
-            out = c if out is None else out.union(c)
-        return out
+    def deck(count):
+        z0 = f.base + f.gate_t
+        return _box(-p.sleeve_w / 2, p.sleeve_w / 2, z0, z0 + p.sleeve_h, f.back + 0.2, f.back + 0.2 + count * p.card_pitch)
 
-    def scene(named):
+    def scene(named, cut=False):
         tris, colours = [], []
         for name, solid in named:
-            t = _tris(solid)
+            t = _tris(solid.cut(_box(0, 400, -400, 400, -400, 400)) if cut else solid)
             tris.append(t)
             colours.append(np.tile(np.array(matplotlib.colors.to_rgb(cols[name])), (len(t), 1)))
         return np.concatenate(tris), np.concatenate(colours)
 
-    gz = gl.GATE["gate_t"]
-    full = [("machine", top), ("loader", loader), ("gate", gl.build_gate(p, closed)),
-            ("follower", gl.build_follower(p, back + 0.3 + p.deck_t + 0.2)), ("cards", deck(100, back + 0.3, gz))]
-    cut = lambda s: s.cut(_box(-400, 0, -400, 400, -400, 400))
-    half_edge = (closed + opened) / 2
-    left = 50                                             # cards still standing on the gate
-    half = [("machine", cut(top)), ("loader", cut(loader)), ("gate", cut(gl.build_gate(p, half_edge))),
-            ("follower", cut(gl.build_follower(p, back + 0.3 + p.deck_t + 0.2))),
-            ("cards", cut(deck(left, back + 0.3, gz)))]
-    exploded = [("loader", loader), ("gate", gl.build_gate(p, closed).translate((0, -40, -40))),
-                ("follower", gl.build_follower(p, front - 3).translate((0, 60, 0)))]
-    views = [(scene(full), "Deck on the closed gate, follower pushed up", (0.55, -0.45, 0.75)),
-             (scene(half), "Gate half pulled out the back (cut through)", (-1.0, -0.15, 0.1)),
-             (scene(exploded), "Loader, gate (orange) and follower", (0.6, -0.5, 0.7))]
-    fig, axes = plt.subplots(1, 3, figsize=(20, 8))
+    base = [("machine", machine), ("loader", loader)]
+    views = [(scene(base + [("gate", gl.build_gate(f)), ("follower", follower), ("cards", deck(n))]),
+              "Loaded: gate closed, follower against the cards", (0.6, -0.4, -0.7)),
+             (scene(base + [("gate", gl.build_gate(f, 45.0)), ("follower", follower), ("cards", deck(44))], cut=True),
+              "Cut through, gate half pulled", (1.0, -0.12, 0.12)),
+             (scene([("loader", loader), ("gate", gl.build_gate(f).translate((0, -30, -70))),
+                     ("follower", follower.translate((0, 60, 0)))]), "The three parts", (0.6, -0.4, -0.7))]
+    fig, axes = plt.subplots(1, 3, figsize=(20, 9))
     for ax, ((t, c), title, view) in zip(axes, views):
         ax.imshow(_rasterise(t, c, view_dir=(-view[0], view[1], -view[2]), up=(0, 1, 0)))
         ax.set_axis_off()

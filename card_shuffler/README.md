@@ -298,49 +298,55 @@ its back feet and let it drop, then onto its front feet. With the 0.25 mm nozzle
 PrusaSlicer prints one line along every blade near the tips (checked in the
 G-code), so the tips are really there.
 
-## Gated loader (replaces the hopper)
+## Gated loader
 
-The first test print showed that dropping more than a few cards in together
-jammed. In the physics engine, a handful in the 76 mm throat leans over before
-it falls, and a card leaning more than about 8 degrees wedges between the
-blades. `python gate_loader.py` exports a retrofit for the full machine to
-`out_gate_loader/`: it clips onto the rim with the old hopper's hooks, and no
-other part changes.
+The first test print jammed whenever more than a few cards were dropped in
+together. Loose cards lean, and beyond about 8 degrees they wedge between the
+blades. The gated loader holds any handful upright and then lets it down in one
+pull. `python gate_loader.py` exports two fits to `out_gate_loader/`:
+
+* `one_piece/` slips over the hopper of the one-piece test print, which needs no changes;
+* `full_machine/` takes the place of the hopper on the 40-part machine.
 
 ![gated loader](gate_loader.png)
 
-| Part | Printed size | Orientation |
+| Part | One-piece fit | Full-machine fit | Orientation (no supports) |
+|---|---|---|---|
+| `loader` | 81 x 101 x 117 mm | 99 x 101 x 90 mm | upside down |
+| `gate` | 74 x 121 x 14 mm | 80 x 124 x 14 mm | flat, grip up |
+| `follower` | 88 x 80 x 24 mm | 93 x 80 x 24 mm | card face down |
+
+Use: push the gate in until its rib meets the loader. Drop the cards in; they
+land on the gate. Slide the follower up against them so they stand against the
+back wall. Pull the gate straight out of the back **briskly**, in about a
+quarter of a second. The one-piece fit holds up to 96 cards, the full one 100.
+
+Simulated, 24 drops each, with a different sleeve thickness (0.55 to 0.65 mm),
+deck position and pull speed (240 to 640 mm/s) every time, rounded sleeve edges:
+
+| | Clean drops | Most cards left |
 |---|---|---|
-| `loader` | 99 x 101 x 90 mm | upside down, top on the bed |
-| `gate` | 80 x 113 x 14 mm | flat, grip up |
-| `follower` | 93 x 80 x 24 mm | card face down |
+| full machine, 100 cards | 24 of 24 | 0 |
+| one-piece print (0.4 mm nozzle), 90 cards | 12 of 24 | 6 |
+| the same, then rocked front and back | 19 of 24 | 5 |
+| one-piece print, 40 cards | 22 of 24 | 1 |
 
-Use: push the gate in until it stops in the front wall. Drop the cards in any
-way you like: they land on the gate, not the blades. Push the follower up
-against them so they stand upright against the back wall. Then pull the gate
-out of the back in one steady stroke. Its edge runs from the front of the deck
-to the back and lets the cards down a few at a time, each into the channel
-straight below it.
+So on the one-piece print, load half the deck at a time. Its blade tips are
+0.42 mm; the machine's are a 0.15 mm film.
 
-How it got this way, in the physics engine:
+What mattered, and what did not:
 
-| Version | Result |
-|---|---|
-| gate on top of the old hopper | cards fall 100 mm and topple: 65 of 100 jammed |
-| gate at the rim, no follower | a part deck leaning forward jammed completely |
-| gate at the rim, follower, square edge | a channel got 9 cards in 12 drops of 20, and 2 drops left cards (once 9 wedged on a ramp) |
-| **gate at the rim, follower, edge skewed 4 degrees** | **a channel got 9 cards in 3 drops of 20; 1 drop left one card. 100 cards at 150 and 400 mm/s: 32 of 32 clean in a second set; 30 to 90 cards: 23 of 24; slow (50 mm/s) and fast (800 mm/s) pulls: 15 of 16** |
+* **The back wall is 12 mm in from the back of the comb.** 5 mm further back,
+  the last cards went down the end channels, whose tips are lowest, and wedged
+  8 to 11 at a time.
+* **Pull briskly.** At 50 mm/s the end of the deck topples into the space the
+  others have left: up to 16 cards stuck.
+* The gate's edge is skewed 4 degrees. On the full machine that took clean
+  drops from 12 to 16 of 16; on the one-piece print it made no difference.
+* Tried and dropped: a guide chute moving with the gate (jammed everything),
+  dividers above and below the gate, and stops at the top ends of the ramps.
 
-With a square edge, a card straddling a blade tip had empty space in front of
-it and the deck behind it, so it always went forward into the channel that had
-just emptied. That channel got 9 cards, which sometimes do not fit. In a
-whole-deck drop no channel ever got 9. Skewing the edge releases each card over
-a few millimetres of travel, so neighbours go together, as in a whole-deck
-drop, and 9-card channels become rare.
-
-Seam-edged sleeves do better than with a whole-deck drop: 5 of 8 clean without
-rocking (about 1 in 16 for a drop), and 7 of 8 with rocking. Not tested yet: a
-real print of it.
+Not printed or tested for real yet. The gate has no end stop: it pulls right out.
 
 ## Size and printing
 

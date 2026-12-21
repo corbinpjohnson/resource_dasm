@@ -37,7 +37,7 @@ from shuffler_design import Params, _box, _place, _prism, build_slice
 
 # One extrusion line for the tips, more below the film; gaps kept as in the
 # real comb at the tip (4.95 mm spacing).
-SHORT_HOPPER = dict(hopper_h=40.0, throat_h=20.0)
+SHORT_HOPPER = dict(hopper_h=40.0, throat_h=20.0, finger_slot=0.0)   # its side walls are solid
 SINGLE = replace(Params(), tip_land=0.27, layer_h=0.27, blade_t=0.81, channel_w=4.14, **SHORT_HOPPER)
 SINGLE_04 = replace(Params(), tip_land=0.42, layer_h=0.42, blade_t=0.84, channel_w=4.11, **SHORT_HOPPER)
 

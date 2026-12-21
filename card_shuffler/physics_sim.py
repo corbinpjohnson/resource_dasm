@@ -251,7 +251,7 @@ class Conditions:
     gate_pull: int = -1            # -1: the gate is pulled out the back (front cards go first); +1: out the front
     gate_skew_deg: float = 0.0     # the gate's edge is turned by this much from square across the cards
     gate_mu: float = 0.35          # friction between the gate and the card edges
-    loader_skirt: float = 0.0      # mm: the loader's back wall carries on this far below the rim, under the gate
+    loader_back: float | None = None   # depth of the loader's back wall (None: centred on the comb)
     loader_follower: bool = False  # a paddle holds whatever is loaded upright against the back wall
     blade_E: float = 2000.0        # Young's modulus of the blades, MPa (PETG).  The one-layer blade
                                    # tips then flex as a printed film would.  0: perfectly rigid
@@ -261,7 +261,7 @@ class Conditions:
 def loader_geometry(p: Params, n_cards: int, c: Conditions) -> tuple[float, float, float]:
     """Loader on top of the hopper: (back wall face, front wall face, height of the gate's top)."""
     depth = p.n_cards * p.card_pitch + c.loader_clear       # sized for the full deck, whatever is loaded
-    back = (p.depth - depth) / 2
+    back = (p.depth - depth) / 2 if c.loader_back is None else c.loader_back
     return back, back + depth, p.hopper_h + 0.2 + c.gate_t
 
 
@@ -283,8 +283,6 @@ def loader_xml(p: Params, n_cards: int, c: Conditions) -> list[str]:
     for sg in (-1, 1):
         a, b = sorted((sg * p.cx, sg * (p.cx + t)))
         out.append(_box(a, b, back - s - t - 5, front + t + 5, zb, zb + h))
-    if c.loader_skirt > 0:
-        out.append(_box(-p.cx, p.cx, back - t, back, -c.loader_skirt, -0.2))
     return out
 
 
@@ -351,7 +349,8 @@ def build_xml(p: Params, n_cards: int, timestep: float, c: Conditions = Conditio
         g = 150.0
         cards += (f'\n<body name="gate" mocap="true" pos="0 0 -1">'
                   f'<geom type="box" size="{(p.cx + 5) * MM} {g / 2 * MM} {c.gate_t / 2 * MM}" pos="0 {c.gate_pull * g / 2 * MM} 0" '
-                  f'friction="{c.gate_mu} 0.001 0.0001" rgba="0.9 0.5 0.2 1"/></body>')
+                  f'friction="{c.gate_mu} 0.001 0.0001" rgba="0.9 0.5 0.2 1"/>')
+        cards += "</body>"
     tc = 4 * timestep
     tilt = math.radians(p.machine_tilt_deg + c.tilt_deg)     # the machine leans back: gravity is tilted in its frame
     return f"""
