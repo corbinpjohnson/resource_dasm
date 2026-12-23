@@ -12,6 +12,7 @@ Read top to bottom, these follow a deck through the machine:
     8. a rigid-body physics engine agrees
     9. every fault the physics engine found on the way here, reproduced on
        purpose, so the reason for each design decision stays on record
+   10. a different machine, the shuttle: its parts, what it does, and why
 
 Run with:  pytest test_shuffler.py                   (about an hour on 4 cores)
            pytest test_shuffler.py -k "not Physics and not Limits"   (15 seconds: geometry and statistics only)
@@ -1277,6 +1278,136 @@ class TestTheGatedLoader:
     def test_pull_it_briskly_a_slow_pull_topples_the_end_of_the_deck(self):
         from gate_loader import varied_drops
         assert max(varied_drops(self.ONE, 90, range(20, 32), speed=50.0)) >= 6
+
+
+# ------------------------------------------- 10. a different machine: the shuttle
+class TestTheShuttleIsPrintable:
+    """The deck lies flat and a slider takes three cards at a time off the bottom (shuttle.py)."""
+
+    @pytest.fixture(scope="class")
+    def built(self):
+        from shuttle import Shuttle, parts
+        return Shuttle(), parts(Shuttle())
+
+    @staticmethod
+    def _overlap(a, b) -> float:
+        both = a.intersect(b)
+        return sum(v.Volume() for v in both.vals()) if both.vals() else 0.0
+
+    def test_every_part_is_a_single_solid_that_fits_a_250_mm_bed(self, built):
+        from shuttle import as_printed
+        _, parts = built
+        assert sorted(parts) == ["body", "end", "slider", "tower", "weight"]
+        for name, solid in parts.items():
+            box = as_printed(name, solid).val().BoundingBox()
+            assert solid.solids().size() == 1 and solid.val().isValid()
+            assert max(box.xlen, box.ylen, box.zlen) <= 250
+
+    def test_the_slider_runs_free_between_its_stops_and_hits_them_at_the_end(self, built):
+        # Stopping 10 mm early jams the simulated machine, so the end must be felt, not judged.
+        s, parts = built
+        for x in (0, 20, -20, s.stroke, -s.stroke):
+            moved = parts["slider"].translate((x, 0, 0))
+            for other in ("body", "end", "tower", "weight"):
+                assert self._overlap(moved, parts[other]) < 0.01, (x, other)
+        for x in (s.stroke + 1, -s.stroke - 1):
+            assert self._overlap(parts["slider"].translate((x, 0, 0)), parts["tower"]) > 1
+
+    def test_the_parts_do_not_run_into_each_other(self, built):
+        _, parts = built
+        for a, b in itertools.combinations(("body", "end", "tower", "weight"), 2):
+            assert self._overlap(parts[a], parts[b]) < 0.01
+
+    def test_the_weight_stops_above_the_slider(self, built):
+        s, parts = built
+        assert parts["weight"].val().BoundingBox().zmin > s.depth
+
+    def test_the_weight_is_as_heavy_as_simulated_when_printed_solid_in_PLA(self, built):
+        s, parts = built
+        assert parts["weight"].val().Volume() / 1000 * 1.24 == pytest.approx(s.weight_g, rel=0.1)
+
+    def test_one_tray_holds_the_whole_deck(self, built):
+        s, _ = built
+        assert s.tray_d >= 100 * 0.7
+
+    def test_the_tray_reaches_past_the_window_so_a_card_that_coasts_on_still_lands_in_it(self, built):
+        s, _ = built
+        assert s.tray_out > s.stroke + s.window_x / 2
+
+
+class TestTheShuttleDealsCards:
+    """What it does, in the order it does it."""
+
+    def test_a_tidy_deck_leaves_three_cards_at_a_time_and_in_order(self):
+        from shuttle_sim import varied_passes
+        for r in varied_passes(range(4)):
+            assert r.clean
+            assert set(n for _, n in r.packets[:-1]) <= {3, 4}      # packets lists (side, cards) stroke by stroke
+            assert r.left == sorted(r.left) and r.right == sorted(r.right), "each tray keeps the deck's order"
+
+    def test_handfuls_dumped_in_crooked_lie_flat_and_come_out_clean(self):
+        # This is what jammed the printed comb: more than about six cards dropped in together.
+        from shuttle_sim import varied_passes
+        assert all(r.clean for r in varied_passes(range(4), n=24, dumped_deg=30.0))
+
+    @pytest.mark.parametrize("sleeves", [
+        dict(edge="seam"), dict(mu=0.45, mu_machine=0.6), dict(card_t_spread=0.12), dict(card_t=0.52), dict(card_t=0.72)],
+        ids=["welded edge", "grippy", "uneven", "thin", "thick"])
+    def test_one_slider_takes_all_sorts_of_sleeves(self, sleeves):
+        from shuttle_sim import varied_passes
+        assert all(r.clean for r in varied_passes(range(4), **sleeves))
+
+    @pytest.mark.parametrize("hand", [dict(speed=100.0), dict(speed=900.0, dwell=0.0), dict(centre_err=2.0), dict(tilt_deg=8.0)],
+                             ids=["slow", "fast", "misses the centre", "table off level"])
+    def test_it_does_not_care_how_it_is_pushed(self, hand):
+        # Unlike the gated loader, which must be pulled briskly.
+        from shuttle_sim import Hand, varied_passes
+        assert all(r.clean for r in varied_passes(range(4), hand=Hand(**hand)))
+
+    def test_the_last_card_comes_out_too_though_nothing_lies_on_it(self):
+        from shuttle_sim import varied_passes
+        assert all(r.clean for r in varied_passes(range(8), n=4, edge="seam"))
+
+    def test_it_forgives_a_printer_that_is_a_twentieth_of_a_millimetre_out(self):
+        from shuttle import Shuttle
+        from shuttle_sim import varied_passes
+        for gap in (0.30, 0.40):
+            assert all(r.clean for r in varied_passes(range(4), Shuttle(gap=gap), edge="seam"))
+
+
+class TestWhyTheShuttleIsShapedLikeThis:
+    """Each test undoes one decision and gets the jam back."""
+
+    @staticmethod
+    def _jams(change: dict, hand: dict = {}, **deck) -> int:
+        from shuttle import Shuttle
+        from shuttle_sim import Hand, varied_passes
+        return sum(not r.clean for r in varied_passes(range(4), Shuttle(**change), Hand(**hand), **deck))
+
+    def test_a_gap_thicker_than_a_card_drags_the_next_card_half_out(self):
+        assert self._jams(dict(gap=1.0)) >= 3
+
+    def test_a_short_window_leaves_a_welded_edge_lying_on_the_slider(self):
+        assert self._jams(dict(window_x=70.0), edge="seam") >= 3
+
+    def test_a_table_that_ends_too_soon_lets_the_packet_tip_and_wedge(self):
+        assert self._jams(dict(floor_x=36.0, weight_g=0.0)) >= 3
+
+    def test_a_short_tray_lets_a_fast_card_land_on_its_end_wall(self):
+        from shuttle import Shuttle
+        from shuttle_sim import Hand, varied_passes
+        fast = Hand(speed=900.0, dwell=0.03)
+        short = varied_passes(range(8), Shuttle(tray_out=122.5), fast)
+        assert sum(r.clean for r in short) < sum(r.clean for r in varied_passes(range(8), hand=fast))
+
+    def test_a_slow_push_onto_a_tall_pile_leaves_cards_leaning_but_a_normal_one_does_not(self):
+        # A packet pushed slowly goes over the edge nose first.  With the pile 30 mm below, its nose
+        # lands before its tail is off the table.  Hence deep trays, and half a second a stroke.
+        assert self._jams(dict(tray_d=30.0), dict(speed=100.0)) >= 3
+        assert self._jams(dict(tray_d=30.0), dict(speed=300.0)) == 0
+
+    def test_a_stroke_cut_short_jams_hence_the_stops(self):
+        assert self._jams({}, dict(short=20.0)) >= 3
 
 
 class TestKnownLimits:

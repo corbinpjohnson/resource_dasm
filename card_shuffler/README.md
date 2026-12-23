@@ -348,6 +348,103 @@ What mattered, and what did not:
 
 Not printed or tested for real yet. The gate has no end stop: it pulls right out.
 
+## A different machine: the shuttle
+
+The comb stands the deck on edge and asks every card to find a 4 mm slot. All
+its jams come from that. The shuttle lays the deck flat instead. A slider with a
+card-shaped window, three cards deep, runs under the stack; each stroke carries
+the bottom few cards out to the left or right and drops them in a tray. There
+are no blades and no slots. It does not reuse any part of the comb.
+
+![shuttle](shuttle.png)
+
+`python shuttle.py` exports to `out_shuttle/` (already oriented, no supports):
+
+| Part | Qty | Size as printed | Layers |
+|---|---|---|---|
+| `body` | 1 | 250 x 128 x 78 mm | 0.28 mm, with a 3 mm brim |
+| `end` | 2 | 78 x 104 x 33 mm | 0.2 mm |
+| `slider` | 1 | 248 x 113 x 1.65 mm | **0.15 mm, first layer too**, solid |
+| `tower` | 1 | 74 x 128 x 89 mm | 0.2 mm, 5 mm brim |
+| `weight` | 1 | 66 x 99 x 14 mm | any, **100% infill** (it has to weigh 100 g) |
+
+About 450 g of filament and 30 hours by PrusaSlicer's estimate. It stands 277 x 128 x 162 mm; the slider reaches 218 mm
+either side of the middle.
+
+**Put together:** drop an `end` into the slots at each end of the body, lay the
+slider on it (bevelled side of the window up), press the tower's four pegs into the body.
+
+**Use:** put the deck in the tower, square or not, and the weight on top. Pull
+the slider out to one side until it stops, push it back until it clicks, and
+again, left or right as you please, mostly changing sides. Take about half a second a
+stroke; go all the way to the stop. When the tower is empty lift the
+machine off the two piles, put one on the other, repeat.
+
+**Check the first print:** with the slider in, one unsleeved card
+(0.3 mm) should slip between it and the tower's end walls, and two should not.
+
+### Against the gated loader
+
+Eight attacks, the same for each machine, sleeves of 0.55 to 0.65 mm. The comb was
+allowed its two rocks afterwards, the shuttle one jiggle of the slider.
+
+| Attack (7 decks each) | Shuttle, 100 cards | Comb + gated loader, 40-part machine, 100 | Comb + gated loader, one-piece print, 90 |
+|---|---|---|---|
+| ordinary | 7 of 7 clean | 6 of 7 clean, worst 9 left | 6 of 7 clean, worst 1 left |
+| grippy sleeves | 7 of 7 clean | 7 of 7 clean | 4 of 7 clean, worst 9 left |
+| welded edges | 7 of 7 clean | 5 of 7 clean, worst 1 left | 6 of 7 clean, worst 2 left |
+| square-cut edges | 7 of 7 clean | 7 of 7 clean | 7 of 7 clean |
+| ragged deck | 7 of 7 clean | 7 of 7 clean | 7 of 7 clean |
+| slow hand | 7 of 7 clean | 7 of 7 clean | 5 of 7 clean, worst 4 left |
+| fast hand | 7 of 7 clean | 7 of 7 clean | 6 of 7 clean, worst 1 left |
+| table 5 deg off | 7 of 7 clean | 6 of 7 clean, worst 9 left | 7 of 7 clean |
+| **all** | **56 of 56 clean** | **52 of 56 clean, worst 9 left** | **48 of 56 clean, worst 9 left** |
+
+Four of the seven decks were also used to find and fix the shuttle's faults, so they flatter it.
+On the three decks no machine had seen: shuttle 24 of 24 clean; 40-part comb 24 of 24 clean;
+one-piece comb 19 of 24 clean, worst 4 left. Slow is 100 mm/s, fast 700 (900 for the loader's gate).
+
+Mixing, by the model in `shuffle_sim.py` (100 cards, neighbours still together):
+
+| | after one pass | passes to 10% | passes to 5% |
+|---|---|---|---|
+| comb | 82% | 12 | 16 |
+| shuttle, mostly changing sides | 76% | 10 | 13 |
+| shuttle, side chosen at random | 84% | 15 | 20 |
+
+The comb is quicker: a drop is over in a second. A pass of the shuttle is 34 strokes,
+roughly half a minute to a minute of work.
+
+### What it still does not like
+
+* **Stopping short.** 8 mm short of the stop jammed 4 decks in 12. Hence the stops.
+* **A dawdling hand.** Pushed at 100 mm/s, packets go over the edge nose first. It
+  worked with the piles about even, but once a pile was within about 40 mm of the
+  slider, cards were left leaning in its way. At 300 mm/s that never happened.
+* **Thick sleeves** (0.7 mm a card and up): they came out, but with pushes of 15 N
+  (1.5 kg), the most the simulated hand would give. Usual sleeves took 3 to 8 N.
+* **Sleeves bowed or puffed with air.** Cards are simulated as flat and rigid.
+
+### What the simulation taught
+
+Each of these was a jam first (tests: `TestWhyTheShuttleIsShapedLikeThis`):
+
+* The table must reach far enough that a packet is out from under the tower before
+  it can tip. Before that, its tail rose and wedged under the tower's foot.
+* A weight on the deck, for the last cards, which have nothing on them.
+* The gap under the tower must be thinner than a card, and the opening
+  (slider + gap) must not come just short of a whole number of cards: from about
+  n - 0.17 to n + 0.07 it jammed. 2.0 mm suits 0.50 to 0.65 mm a card.
+* A steep bevel on the window. Grippy cards climbed a shallow one.
+* A window 14 mm longer than the card. A sleeve's thin welded edge can be dragged
+  under the tower, and with a short window was left lying on the slider.
+* A tray that reaches past the window, for cards that coast on after a fast stroke.
+* Trays 78 mm deep: shallower and slow packets lean on the pile, 100 mm and they turn over.
+* Tried and dropped: a flared foot on the tower, end walls that float up out of the
+  way, a gap thicker than a card, a 200 g weight.
+
+Designed and simulated, not printed.
+
 ## Size and printing
 
 Assembled: 361 wide x 158 deep x 369 tall mm (277 without the hopper). Needs a
@@ -418,8 +515,10 @@ pip install cadquery mujoco pytest matplotlib
 python shuffler_design.py out     # regenerate STL + STEP
 python make_test_kit.py           # the 30-card test version, to out_test_kit/
 python render.py .                # regenerate the pictures
+python shuttle.py                 # the other machine, to out_shuttle/
 python physics_sim.py 12          # 12 simulated drops, about a minute
-pytest test_shuffler.py           # 148 checks, about an hour on 4 cores
+pytest test_shuffler.py           # everything, over an hour on 4 cores
+pytest test_shuffler.py -k Shuttle   # the shuttle only, 2 minutes
 pytest test_shuffler.py -k "not Physics and not Limits"    # geometry only, 15 s
 ```
 

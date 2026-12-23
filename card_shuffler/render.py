@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 
 import matplotlib
 matplotlib.use("Agg")
@@ -284,6 +285,63 @@ def gate_loader_views(path: str) -> None:
     fig.savefig(path, dpi=110, bbox_inches="tight")
 
 
+def shuttle_views(path: str) -> None:
+    """The shuttle: ready, cut through in mid stroke with real simulated cards, and its parts."""
+    import cadquery as cq
+    import shuttle as sh
+    from shuttle_sim import MM, Deck, Hand, Rig
+    s = sh.Shuttle()
+    P = sh.parts(s)
+    cols = {"body": "#9ec1e6", "slider": "#f0a04b", "tower": "#b8d8a8", "weight": "#8e6bbf", "end": "#7d8fa6", "card": "#d9534f", "card2": "#f3b0ad"}
+
+    # run the physics until the slider is most of the way out on its ninth stroke
+    rig = Rig(s, Deck(n=60, edge="flat", card_t=0.62), Hand(pattern="alternate"), seed=3)
+    shot = {}
+
+    def watch(r):
+        x = r.data.qpos[r.sq] / MM
+        if not shot and len(r.res.packets) == 8 and abs(x) > 60:
+            z = r.data.body("weight").xpos[2] / MM
+            shot.update(x=x, z=z, cards=[r.data.qpos[a:a + 7].copy() for a in r.adr])
+            r.res.jammed = True
+            r.hand = replace(r.hand, force=0.0)
+    rig.watch = watch
+    rig.run()
+
+    def card(q, t=0.62):
+        v, w = np.array(q[4:7]), float(q[3])
+        ang, axis = 2 * np.degrees(np.arctan2(np.linalg.norm(v), w)), v if np.linalg.norm(v) > 1e-9 else (0, 0, 1)
+        return (cq.Workplane("XY").box(s.card_x, s.card_y, t).rotate((0, 0, 0), tuple(float(a) for a in axis), ang)
+                .translate(tuple(float(a) / MM for a in q[:3])))
+
+    def scene(named, cut=False):
+        tris, colours = [], []
+        for name, solid in named:
+            t = _tris(solid.cut(sh._box(-400, 400, -400, 0, -400, 400)) if cut else solid)
+            tris.append(t)
+            colours.append(np.tile(np.array(matplotlib.colors.to_rgb(cols[name])), (len(t), 1)))
+        return np.concatenate(tris), np.concatenate(colours)
+
+    ends = P["end"].union(P["end"].rotate((0, 0, 0), (0, 0, 1), 180))
+    low = P["weight"].val().BoundingBox().zmin
+    ready = [("body", P["body"]), ("end", ends), ("slider", P["slider"]), ("tower", P["tower"]), ("weight", P["weight"].translate((0, 0, 62)))]
+    mid = [("body", P["body"]), ("end", ends), ("slider", P["slider"].translate((shot["x"], 0, 0))), ("tower", P["tower"]),
+           ("weight", P["weight"].translate((0, 0, shot["z"] - low)))]
+    mid += [("card" if k % 2 else "card2", card(q)) for k, q in enumerate(shot["cards"])]
+    apart = [("body", P["body"]), ("slider", P["slider"].translate((0, 0, 45))), ("tower", P["tower"].translate((0, 0, 90))),
+             ("weight", P["weight"].translate((0, 0, 215))),
+             ("end", P["end"].translate((45, 0, 0))), ("end", P["end"].rotate((0, 0, 0), (0, 0, 1), 180).translate((-45, 0, 0)))]
+    views = [(scene(ready), "Ready: deck in the tower, weight on top", (0.55, -0.7, 0.5)),
+             (scene(mid, cut=True), "Cut through, mid stroke (simulated cards)", (0.0, -1.0, 0.12)),
+             (scene(apart), "The six pieces", (0.55, -0.7, 0.45))]
+    fig, axes = plt.subplots(1, 3, figsize=(24, 9), width_ratios=(1, 1.5, 0.9))
+    for ax, ((t, c), title, view) in zip(axes, views):
+        ax.imshow(_rasterise(t, c, view_dir=tuple(-a for a in view), up=(0, 0, 1)))
+        ax.set_axis_off()
+        ax.set_title(title)
+    fig.savefig(path, dpi=110, bbox_inches="tight")
+
+
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
     section(Params(), f"{out}/section.png")
@@ -292,3 +350,4 @@ if __name__ == "__main__":
     single_print_views(f"{out}/single_print.png")
     follower_views(f"{out}/follower.png")
     gate_loader_views(f"{out}/gate_loader.png")
+    shuttle_views(f"{out}/shuttle.png")
