@@ -13,6 +13,9 @@ Read top to bottom, these follow a deck through the machine:
     9. every fault the physics engine found on the way here, reproduced on
        purpose, so the reason for each design decision stays on record
    10. a different machine, the shuttle: its parts, what it does, and why
+   11. the film that follows one card through the shuttle
+   12. three ideas for a faster shuttle
+   13. the comb dealer: drop the deck in, turn a crank, lift out one shuffled deck
 
 Run with:  pytest test_shuffler.py                   (about an hour on 4 cores)
            pytest test_shuffler.py -k "not Physics and not Limits"   (15 seconds: geometry and statistics only)
@@ -1574,3 +1577,197 @@ class TestFasterCandidates:
         r = c.Rig(plan, n=24, seed=1).run()
         assert r.clean and sum(map(len, r.piles)) == 24
         assert r.peak < 10                                                # N: an easy push
+
+
+# ----------------------------------------- 13. the comb dealer
+from dealer import Dealer, Rig, deal, lift_comb, riffle, runs, together  # noqa: E402
+
+
+class TestTheCombDealerMixes:
+    """dealer.py.  Neighbours go to different slots, so one pass does what several riffles do."""
+
+    @staticmethod
+    def _passes(n, seed):
+        rng, deck = random.Random(seed), list(range(100))
+        for _ in range(n):
+            deck = deal(deck, Dealer(), rng.random() * 2)
+        return deck
+
+    def test_every_card_comes_out_once(self):
+        assert sorted(self._passes(1, 0)) == list(range(100))
+
+    def test_how_mixing_is_measured(self):
+        new = list(range(100))
+        assert together(new) == 1 and runs(new) == 1                         # untouched
+        assert runs(list(range(0, 100, 2)) + list(range(1, 100, 2))) == 50    # evens, then odds: many runs ...
+        assert runs([x for k in range(50) for x in (k, 50 + k)]) == 2         # ... but one perfect riffle leaves only two
+
+    def test_one_pass_parts_more_than_nine_neighbours_in_ten(self):
+        assert np.mean([together(self._passes(1, s)) for s in range(100)]) < 0.07
+
+    def test_two_passes_look_like_a_random_order(self):
+        """By both measures.  Seven hand riffles do not get there."""
+        random_decks = [random.Random(s).sample(range(100), 100) for s in range(200)]
+        two = [self._passes(2, s) for s in range(200)]
+        assert np.mean([runs(d) for d in two]) == pytest.approx(np.mean([runs(d) for d in random_decks]), abs=1)
+        assert np.mean([together(d) for d in two]) == pytest.approx(np.mean([together(d) for d in random_decks]), abs=0.01)
+        seven = []
+        for s in range(200):
+            rng, deck = random.Random(s), list(range(100))
+            for _ in range(7):
+                deck = riffle(deck, rng)
+            seven.append(runs(deck))
+        assert np.mean(seven) < 47
+
+    def test_the_result_depends_on_where_the_comb_starts(self):
+        """There is no dice in it: the same start gives the same deal.  So leave the comb where it stops, or spin it."""
+        deck = list(range(100))
+        assert deal(deck, Dealer(), 0.3) == deal(deck, Dealer(), 0.3)
+        assert len({tuple(deal(deck, Dealer(), k / 50)) for k in range(100)}) >= 90
+
+
+class TestTheCombDealersDrive:
+    """One crank turns everything, so nothing can fall out of step."""
+
+    def test_the_comb_stands_still_while_a_card_drops_in(self):
+        d = Dealer()
+        for card in range(3, 12):
+            still = [d.comb_at(card + u) for u in np.linspace(d.comb_starts - 0.374, d.comb_starts, 9)]
+            assert max(still) - min(still) < 0.01
+
+    def test_and_moves_nearly_two_slots_before_the_next(self):
+        d = Dealer()
+        steps = [abs(d.comb_at(k + 1) - d.comb_at(k)) for k in range(2, 60)]
+        assert max(steps) == pytest.approx(d.strokes_per_card * d.stroke, abs=0.1)
+        assert d.pitch < max(steps) < 2 * d.pitch
+
+    def test_the_comb_never_jumps(self):
+        d = Dealer()
+        at = [d.comb_at(t) for t in np.arange(0, 20, 0.002)]
+        assert max(abs(b - a) for a, b in zip(at, at[1:])) < 0.2
+
+    def test_every_card_meets_a_slot_and_never_an_end_wall(self):
+        d = Dealer()
+        at = [d.comb_at(t) for t in np.arange(0, 100, 0.01)]
+        assert min(at) > d.fin and max(at) < d.width - 4
+
+    def test_no_slot_gets_more_cards_than_it_has_room_for(self):
+        """A card that comes to a full slot stays on top.  16 lie beside the mouth."""
+        d = Dealer()
+        room = int((d.pitch - d.mouth - d.fin / 2) / 0.58)
+        fullest = []
+        for k in range(40):
+            order = deal(list(range(100)), d, k / 20)
+            slots = [min(d.slots - 1, int((d.comb_at(c + 0.9, k / 20) + d.mouth / 2 + d.fin) // d.pitch)) for c in order]
+            fullest.append(max(slots.count(s) for s in range(d.slots)))
+        assert room == 16 and max(fullest) <= room
+
+    def test_a_deck_takes_33_turns_of_the_crank(self):
+        assert Dealer().crank_turns(100) == pytest.approx(33.3, abs=0.1)
+
+    def test_the_gears_fit_between_their_shafts(self):
+        from dealer_film import Train
+        t = Train()
+        for a, b, teeth in ((t.pick, t.idle, t.pick_teeth + t.between), (t.idle, t.exit, t.between + t.exit_teeth),
+                            (t.pick, t.crank, t.crank_small + t.crank_teeth)):
+            assert math.dist(a, b) == pytest.approx(t.fine * teeth / 2)
+        assert math.dist(t.wheel, t.pinion) == pytest.approx(t.coarse * (t.d.gear_a + t.d.gear_b) / 2)
+
+    def test_the_gears_turn_the_rollers_as_fast_as_the_physics_assumes(self):
+        from dealer_film import Train
+        t = Train()
+        surface = t.pick_teeth / t.exit_teeth * t.d.exit_r / t.d.pick_r
+        assert surface == pytest.approx(t.d.exit_fast, rel=0.01)
+
+    def test_half_a_turn_of_the_pinion_is_one_stroke(self):
+        from dealer_film import Train
+        t = Train()
+        a, b = t.angles(5.0, 0.2), t.angles(9.0, 0.2)
+        half_turns = -(b["pinion"] - a["pinion"]) / 180
+        assert half_turns == pytest.approx(4 * t.d.strokes_per_card)
+        assert math.pi * t.pinion_r == pytest.approx(t.d.stroke)
+
+
+class TestTheCombDealersShapes:
+    """The display model.  Not print files: it has no bearings, screws or snap fits."""
+
+    @pytest.fixture(scope="class")
+    def built(self):
+        from dealer_film import shapes
+        return shapes()
+
+    def test_every_piece_is_one_solid(self, built):
+        assert all(solid.solids().size() == 1 for solid, _, _ in built.values())
+
+    def test_the_comb_and_tray_pass_the_rest_all_along_the_stroke(self, built):
+        d = Dealer()
+        for left in (2.5, 60, 2.5 + d.stroke):
+            for part in ("comb", "tray"):
+                moved = built[part][0].translate((-left, 0, 0))
+                for other in ("hopper", "base", "back"):
+                    both = moved.intersect(built[other][0])
+                    assert sum(v.Volume() for v in both.vals()) < 0.01, (left, part, other)
+
+    def test_the_comb_lifts_out_of_the_tray(self, built):
+        for up in (0, 30, 90):
+            both = built["comb"][0].translate((0, 0, up)).intersect(built["tray"][0])
+            assert sum(v.Volume() for v in both.vals()) < 0.01
+
+
+class TestTheCombDealerInThePhysicsEngine:
+    """Real cut-away roller, real stop-and-go.  Short decks here; full decks are in the README."""
+    QUICK = dict(n=16, timestep=2e-4)
+
+    @pytest.mark.parametrize("seed", [10, 11, 12])
+    def test_cards_come_out_one_by_one_and_each_lands_in_a_slot(self, seed):
+        r = Rig(seed=seed, **self.QUICK).run()
+        assert r.dealt == 16 and r.singly and r.clean
+        assert together(r.order) <= 0.3                                      # two cards a slot: a full deck does far better
+
+    @pytest.mark.parametrize("change", [dict(card_t=0.63), dict(card_t=0.50), dict(mu=0.35), dict(mu=0.12), dict(rubber=0.6)],
+                             ids=["thick sleeves", "thin sleeves", "grippy sleeves", "slick sleeves", "worn rubber"])
+    def test_other_sleeves_and_worn_rollers(self, change):
+        assert Rig(seed=5, **self.QUICK, **change).run().clean
+
+    def test_lifting_the_comb_leaves_the_order_as_it_was(self):
+        rig = Rig(seed=10, watch_every=0.01, **self.QUICK)
+        r = rig.run()
+        _, comb, _, cards = r.record[-1]
+        _, order = lift_comb(rig, r.thick, cards, comb)
+        assert order == r.order
+
+    def test_why_there_is_a_second_pair_of_rollers(self):
+        """Without it the deck pins the first card's tail, and nothing ever comes out."""
+        assert Rig(seed=1, exit_roller=False, **self.QUICK).run().dealt == 0
+
+    def test_why_the_gate_is_so_tight(self):
+        """At 0.88 mm the next card creeps in behind the one being fed, and the feed falls behind."""
+        late = {}
+        for gate in (0.80, 0.88):
+            r = Rig(Dealer(gate=gate), seed=6, mu=0.35, **self.QUICK).run()
+            late[gate] = r.turns
+        assert late[0.88] > late[0.80] + 3
+
+
+class TestTheDealersFilm:
+    """dealer_film.py: which moments it shows, and that the drawing keeps step with the physics."""
+
+    def test_it_reads_the_combs_starting_place_from_the_run(self):
+        from dealer_film import phase_of
+        d, t = Dealer(), np.arange(0.01, 6, 0.01)
+        run = {"t": t, "comb": np.array([d.comb_at(max(x - 0.05, 0) * 4, 1.234) for x in t])}
+        assert phase_of(run) == pytest.approx(1.234, abs=0.002)
+
+    def test_time_never_runs_backwards_within_a_part(self):
+        from dealer_film import frames, storyboard
+        fs = frames(storyboard(25.5, 1.8, 100))
+        for kind in ("deal", "lift"):
+            t = [f["t"] for f in fs if f["kind"] == kind]
+            assert t == sorted(t)
+        assert 30 <= len(fs) / 30 <= 60
+
+    def test_between_two_records_a_card_is_between_its_two_places(self):
+        from dealer_film import pose_at
+        cards = np.array([[[0, 0, 0, 1, 0, 0, 0]], [[10, 0, -4, -1, 0, 0, 0]]], dtype=float)     # -1: the same turn as +1
+        q = pose_at(np.array([0.0, 1.0]), cards, 0.25)[0]
+        assert q[:3] == pytest.approx([2.5, 0, -1]) and abs(q[3]) == pytest.approx(1)

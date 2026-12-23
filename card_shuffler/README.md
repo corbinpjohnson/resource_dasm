@@ -464,6 +464,51 @@ Each of these was a jam first (tests: `TestWhyTheShuttleIsShapedLikeThis`):
 
 Designed and simulated, not printed.
 
+## The comb dealer: drop the deck in, turn a crank
+
+[Film: comb_dealer.mp4](comb_dealer.mp4)
+
+The fastest design here, and the only one that needs neither a split deck nor piles to gather.
+A roller feeds the deck one card at a time, and each card falls into one of eight slots of a
+comb that shuttles below. Lift the comb out of its tray and one shuffled deck is left.
+
+**Status: simulated, with a display model. There are no print files yet**: bearings, fasteners
+and snap fits are not designed. The two rollers need rubber bands or TPU sleeves for grip.
+
+| | Neighbours still together | Runs (a random deck has about 50) |
+|---|---|---|
+| one pass | 6% | 47.5 |
+| two passes | 2% | 49.9 |
+
+One pass is 34 turns of the crank, about 26 s at four cards a second. (`deal` in `dealer.py`.)
+There is no dice in it: the outcome depends on where the comb starts, so leave it where it
+stopped. That is fine for a game at home, not for a casino.
+
+Full 100-card decks in the physics engine, final design:
+
+| | Decks clean | Cards in a slot |
+|---|---|---|
+| normal sleeves | 5 of 5 | 500 of 500 |
+| thick sleeves, 0.63 mm | 1 of 1 | 100 of 100 |
+| worn rubber, friction 0.6 | 1 of 1 | 100 of 100 |
+| very grippy sleeves, friction 0.35 | 0 of 1 | 98 of 100 |
+
+A card that misses lies on top of the comb. It did not stop the machine: put it in any slot.
+
+What it does not like:
+
+- **Haste.** Five cards a second lost 21 of 100 (measured before the last change).
+- **A loose gate.** It must be 0.80 mm. At 0.88 the next card creeps in, so it wants a screw to set it.
+- **Rigid cards are not real ones.** Curl, bent corners and static are not in the simulation.
+
+Tried on the way and rejected: six layouts with gravity alone (cards arrive faster than they
+settle, and clump or bridge), one roller without a second pair (the deck pins the card's tail),
+a comb that never stops (3 of 6 short decks clean, against 5 of 6), a 20 degree lean (3 of 8 full
+decks clean, against 7 of 8 at 30; one of those 8 was also run faster).
+
+    python dealer.py 100 0 run.npz        # one full deck, about five minutes
+    pytest test_shuffler.py -k "CombDealer or DealersFilm"     # two minutes
+
 ## Size and printing
 
 Assembled: 361 wide x 158 deep x 369 tall mm (277 without the hopper). Needs a
