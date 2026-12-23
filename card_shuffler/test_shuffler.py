@@ -1749,6 +1749,56 @@ class TestTheCombDealerInThePhysicsEngine:
         assert late[0.88] > late[0.80] + 3
 
 
+class TestCardsThatBend:
+    """A card can be cut into stiff strips joined by springs, so that it can droop, curl, or have a bent edge."""
+    BENDY = dict(n=8, strips=5, timestep=1.25e-4)
+
+    @staticmethod
+    def alone(gravity=0.0, seconds=1.0, **card):
+        """One card in empty space, held by its first strip.  Returns the strips' places in mm, first to last."""
+        import mujoco
+        rig = Rig(n=1, **card)
+        xml = rig._card(0, 0.58).replace("<freejoint/>", "")
+        m = mujoco.MjModel.from_xml_string(
+            f'''<mujoco><compiler angle="radian"/><option timestep="1e-4" gravity="{-gravity} 0 0"/>
+            <default><geom contype="0" conaffinity="0"/><default class="card"><geom/></default></default>
+            <worldbody>{xml}</worldbody></mujoco>''')
+        m.dof_damping[:] *= 30                                              # so that it stops swinging
+        sim = mujoco.MjData(m)
+        while sim.time < seconds:
+            mujoco.mj_step(m, sim)
+        return sim.xpos[1:] * 1000
+
+    @pytest.mark.parametrize("across, long, wide", [(False, 67, 92), (True, 92, 67)], ids=["along the feed", "across it"])
+    def test_it_droops_as_far_as_beam_theory_says(self, across, long, wide):
+        n = 11
+        drop = -self.alone(9.81, 1.5, strips=n, across=across)[-1][0]
+        free = (long - long / n) * 1e-3 + long / n / 2 * 1e-3               # the first strip is held, its hinge gives a little
+        middle_of_last = free - long / n / 2 * 1e-3
+        ei, w = 8.3e-4 * wide / 92, 0.0023 * 9.81 / (long * 1e-3)
+        x = middle_of_last
+        theory = w * x * x * (6 * free**2 - 4 * free * x + x * x) / (24 * ei) * 1000
+        assert drop == pytest.approx(theory, rel=0.05)
+
+    @pytest.mark.parametrize("curl", [2.0, -2.0])
+    def test_a_curled_cards_middle_stands_off_the_table(self, curl):
+        p = self.alone(strips=11, curl=curl)
+        ends, middle = (p[0] + p[-1]) / 2, p[5]
+        assert abs(middle[0] - ends[0]) == pytest.approx(2.0, rel=0.2)
+        assert np.sign(ends[0] - middle[0]) == np.sign(curl)                 # more than 0: the middle bows to the roller
+
+    @pytest.mark.parametrize("bend", [dict(), dict(curl=2), dict(curl=-2), dict(curl=2, across=True), dict(bent_edge=10)],
+                             ids=["flat", "bowed to the roller", "bowed away", "a gutter", "bent edges"])
+    def test_bending_cards_still_come_out_one_by_one(self, bend):
+        assert Rig(seed=1, **self.BENDY, **bend).run().clean
+
+    def test_why_the_weight_is_heavier_and_presses_low(self):
+        """With the first feeder a deck curled by 2 mm stood off the roller, or was held off it, and nothing came out."""
+        first = dict(d=Dealer(proud=0.3, push_from=3, push_to=64), weight=0.15)
+        for curl in (2, -2):
+            assert Rig(seed=1, curl=curl, **self.BENDY, **first).run().dealt == 0
+
+
 class TestTheDealersFilm:
     """dealer_film.py: which moments it shows, and that the drawing keeps step with the physics."""
 

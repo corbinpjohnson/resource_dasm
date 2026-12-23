@@ -51,6 +51,9 @@ class Dealer:
     exit_z: float = -15.0
     exit_fast: float = 1.6         # surface speed of the exit roller over the pick roller's
     idler_r: float = 5.0
+    proud: float = 0.6             # the pick roller stands this far out of the wall
+    push_from: float = 1.5         # the weight presses on the deck between these heights
+    push_to: float = 34.0           # low, by the roller: pressing the whole face let curled cards lift off it
     throat: float = 20.0           # below the exit rollers a guide keeps the card's back straight for this far ...
     lip: float = 8.0               # ... but in front it ends here: a card must be free to follow its nose
     # --- comb ---------------------------------------------------------------
@@ -180,12 +183,19 @@ class Rig:
     mu: float = 0.22               # sleeve on sleeve
     mu_print: float = 0.30         # sleeve on print
     rubber: float = 0.9
-    weight: float = 0.15           # kg, behind the deck
-    nip: float = 2.5                # N, the idler on the exit roller
+    weight: float = 0.35           # kg, behind the deck; with 0.15 the roller slipped on cards curled 2 mm
+    nip: float = 1.0                # N, the idler on the exit roller
     exit_roller: bool = True
     comb_creeps: bool = False      # for the tests: the comb moves all the time instead of between cards
     watch_every: float = 0.0       # s; keep every card's place this often
     timestep: float = 1.25e-4
+    # --- cards that bend: each is a row of stiff strips joined by springs ----
+    strips: int = 1                # 1: a stiff card.  Otherwise an odd number, 5 or more
+    across: bool = False           # False: it bends along the feed, like a page falling over.  True: across it, like a gutter
+    stiff: float = 8.3e-4          # N m2 for the full 92 mm width: 0.3 mm of card at 4 GPa, no help from the sleeve
+    curl: float = 0.0              # mm its middle stands off a flat table; more than 0 bows towards the roller
+    curl_mixed: bool = False       # each card bows one way or the other at random
+    bent_edge: float = 0.0         # degrees, the leading strip of every third card; the sign is the way
     give_up: float = 1.6           # stop after this many times the turns it should need
 
     def xml(self, thick) -> str:
@@ -199,8 +209,10 @@ class Rig:
             return f'<geom type="cylinder" size="{r*MM} {half*MM}" euler="{math.pi/2} 0 0" {more}/>'
         top, ez = d.card_z + 6, d.exit_z
         fixed = [box(d.gate, self.n * self.card_t + 30, -hy, hy, -6, 0),
-                 box(-2, -0.3, -hy, hy, -6, d.pick_z - 9), box(-2, -0.3, -hy, hy, d.pick_z + 8, top),
+                 box(-d.proud - 1.7, -d.proud, -hy, hy, d.pick_z + (8 if d.proud < 1 else 9.5), top),
                  box(-2, -0.3, -hy, hy, ez - d.throat, ez - 5), box(1.6, 3.4, -hy, hy, ez - d.lip, ez - 5)]
+        if d.pick_z > 8:
+            fixed.append(box(-2, -0.3, -hy, hy, -6, d.pick_z - 9))
         fixed += [box(-160, 170, s * hy, s * (hy + 3), d.tray_floor - 5, top) for s in (-1, 1)]
         # the pick roller: a drum cut away except for an arc, here a row of thin rods round that arc
         rods, r0 = [], 2.5
@@ -226,8 +238,7 @@ class Rig:
         tray = [box(-4, d.width + 4, -hy, hy, d.tray_floor - 3, d.tray_floor),
                 box(-4, -f - 0.3, -hy, hy, d.tray_floor, d.roof_foot), box(d.width + f + 0.3, d.width + 4, -hy, hy, d.tray_floor, d.roof_foot)]
         heavy = '<inertial pos="0 0 0" mass="50" diaginertia="1 1 1"/>'
-        cards = "".join(f'<body name="c{k}"><freejoint/><geom type="box" class="card" size="{t/2*MM} {d.card_y/2*MM} {d.card_z/2*MM}" mass="0.0023"/></body>'
-                        for k, t in enumerate(thick))
+        cards = "".join(self._card(k, t) for k, t in enumerate(thick))
         a, dt = math.radians(d.lean), self.timestep
         return f'''<mujoco><compiler angle="radian"/><size memory="600M"/>
 <option timestep="{dt}" cone="elliptic" gravity="{-9.81*math.sin(a)} 0 {-9.81*math.cos(a)}"/>
@@ -237,7 +248,38 @@ class Rig:
 <body name="pick" pos="{-d.pick_r*MM} 0 {d.pick_z*MM}"><joint name="pick" type="hinge" axis="0 1 0"/>{''.join(rods)}</body>{exits}
 <body name="tray"><joint name="tray" type="slide" axis="1 0 0"/>{''.join(tray)}{heavy}</body>
 <body name="comb"><joint name="comb" type="slide" axis="1 0 0"/><joint name="lift" type="slide" axis="0 0 1"/>{''.join(comb)}{heavy}</body>
-<body name="weight"><joint name="weight" type="slide" axis="1 0 0"/>{box(0, 8, -40, 40, 3, d.card_z - 3, f'mass="{self.weight}"')}</body>{cards}</worldbody></mujoco>'''
+<body name="weight"><joint name="weight" type="slide" axis="1 0 0"/>{box(0, 8, -40, 40, d.push_from, d.push_to, f'mass="{self.weight}"')}</body>{cards}</worldbody></mujoco>'''
+
+    def _bends(self, k: int) -> list:
+        """The angle each joint of card k rests at, radians.  Joint 0 is at the tail, or at one side."""
+        n, d = self.strips, self.d
+        long = d.card_y if self.across else d.card_z
+        way = random.Random(1000 * self.seed + k).choice((-1, 1)) if self.curl_mixed else 1
+        rest = [way * 8 * self.curl / long / n] * (n - 1)               # an arc of this rise turns through 8 rise / length
+        if self.bent_edge and k % 3 == 1 and not self.across:
+            rest[-1] += math.radians(self.bent_edge)
+        return rest
+
+    def _card(self, k: int, t: float) -> str:
+        """Card k as a body.  Cut in strips, the first carries the second, and so on, each on a springy hinge."""
+        d, n = self.d, self.strips
+        if n == 1:
+            return (f'<body name="c{k}"><freejoint/><geom type="box" class="card" size="{t/2*MM} {d.card_y/2*MM} {d.card_z/2*MM}" '
+                    f'mass="0.0023"/></body>')
+        long, wide = (d.card_y, d.card_z) if self.across else (d.card_z, d.card_y)
+        part = long / n
+        k_hinge = self.stiff * wide / d.card_y / (part * MM)
+        half = (d.card_y / 2, part / 2) if not self.across else (part / 2, d.card_z / 2)
+        geom = f'<geom type="box" class="card" size="{t/2*MM} {half[0]*MM} {half[1]*MM}" mass="{0.0023/n}"/>'
+        if self.across:
+            step, at, axis, sign = f"0 {part*MM} 0", f"0 {-part/2*MM} 0", "0 0 1", 1
+        else:
+            step, at, axis, sign = f"0 0 {-part*MM}", f"0 0 {part/2*MM}", "0 1 0", -1
+        xml = ""
+        for i in reversed(range(1, n)):
+            xml = (f'<body name="c{k}_{i}" pos="{step}"><joint type="hinge" axis="{axis}" pos="{at}" stiffness="{k_hinge}" '
+                   f'springref="{sign*self._bends(k)[i-1]}" damping="{k_hinge*2e-4}"/>{geom}{xml}</body>')
+        return f'<body name="c{k}"><freejoint/>{geom}{xml}</body>'
 
     def run(self) -> Result:
         import mujoco
@@ -250,16 +292,32 @@ class Rig:
         def joint(name):
             j = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, name)
             return m.jnt_qposadr[j], m.jnt_dofadr[j]
-        first = m.jnt_qposadr[m.body_jntadr[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "c0")]]
-        adr = first + 7 * np.arange(self.n)
+        def body(name):
+            return mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, name)
+        adr = np.array([m.jnt_qposadr[m.body_jntadr[body(f"c{k}")]] for k in range(self.n)])
+        half = self.strips // 2
+        middle = [body(f"c{k}_{half}") for k in range(self.n)] if self.strips > 1 else None
+        long = d.card_y if self.across else d.card_z
+        off = 0 if self.strips == 1 else long * half / self.strips      # from a card's middle to its first strip's
+
+        def places():
+            """Where the middle of each card is: x y z in mm, then its turn."""
+            if middle is None:
+                q = sim.qpos[adr[:, None] + np.arange(7)].copy()
+            else:
+                q = np.hstack([sim.xpos[middle], sim.xquat[middle]])
+            q[:, :3] /= MM
+            return q
         x = 0.02
         for k, t in enumerate(thick):
-            sim.qpos[adr[k]:adr[k] + 7] = [(x + t / 2) * MM, rng.uniform(-0.5, 0.5) * MM, (d.card_z / 2 + 0.03) * MM, 1, 0, 0, 0]
+            sim.qpos[adr[k]:adr[k] + 7] = [(x + t / 2) * MM, (rng.uniform(-0.5, 0.5) - (off if self.across else 0)) * MM,
+                                          (d.card_z / 2 + 0.03 + (0 if self.across else off)) * MM, 1, 0, 0, 0]
             x += t + 0.01
         (pq, pv), (tq, tv), (cq, cv), (lq, lv), (wq, _) = map(joint, ("pick", "tray", "comb", "lift", "weight"))
         ev = joint("exit")[1] if self.exit_roller else None
         sim.qpos[wq] = (x + 0.02) * MM
-        spin, wait, dt = 2 * math.pi * self.rate, 0.05, self.timestep
+        spin, dt = 2 * math.pi * self.rate, self.timestep
+        wait = 0.05 if self.strips == 1 else 0.25                       # bent cards need a moment to settle
 
         def comb(t):
             turns = max(t - wait, 0) * self.rate
@@ -286,19 +344,17 @@ class Rig:
                 unstable = True
                 break
             if self.watch_every and int(sim.time / self.watch_every) != int(last / self.watch_every):
-                q = sim.qpos[adr[:, None] + np.arange(7)].copy()
-                q[:, :3] /= MM
-                record.append((sim.time, -sim.qpos[cq] / MM, sim.qpos[wq] / MM, q.astype(np.float32)))
+                record.append((sim.time, -sim.qpos[cq] / MM, sim.qpos[wq] / MM, places().astype(np.float32)))
             last = sim.time
-            z = sim.qpos[adr + 2] / MM
+            z = places()[:, 2]
             for k in np.flatnonzero(z < d.exit_z - d.card_z / 2):
                 out.setdefault(int(k), (sim.time - wait) * self.rate)
             if len(out) == self.n:
                 done_at = done_at or sim.time
                 if sim.time > done_at + 0.6:
                     break
-        q = sim.qpos[adr[:, None] + np.arange(7)]
-        rx, up = (q[:, 0] - sim.qpos[tq]) / MM, q[:, 2] / MM - d.tray_floor - d.card_z / 2
+        q = places()
+        rx, up = q[:, 0] - sim.qpos[tq] / MM, q[:, 2] - d.tray_floor - d.card_z / 2
         slot = [int(a // d.pitch) if -14 < b < 6 and 0 <= a < d.width else None for a, b in zip(rx, up)]
         order = sorted((k for k in range(self.n) if slot[k] is not None), key=lambda k: (slot[k], rx[k]))
         return Result(self.n, out, slot, order, (sim.time - wait) * self.rate, unstable, record, thick)

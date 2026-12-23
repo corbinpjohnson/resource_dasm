@@ -111,7 +111,7 @@ def shapes(t: Train = Train()) -> dict:
     teal, sand, orange, red, dark, blue = "#2f7d78", "#d8d2c2", "#f0a030", "#c65a45", "#3b4a57", "#4a78b5"
     s = {}
     # --- what stands still
-    hop = _box(d.gate, 92, -50, 50, -6, 0).union(_box(-2.4, -0.3, -50, 50, d.pick_z + 9, 74))
+    hop = _box(d.gate, 92, -50, 50, -6, 0).union(_box(-2.4, -d.proud, -50, 50, d.pick_z + 9, 74))
     hop = hop.union(_box(-2.4, -0.3, -50, 50, -6, d.pick_z - 9.5)).union(_box(1.6, 4, -50, 50, d.exit_z - d.throat, d.exit_z - 5.3))
     hop = hop.union(_box(-2.4, -0.3, -50, 50, d.exit_z - d.throat, d.exit_z - 5))
     for y in (-50, 47):
