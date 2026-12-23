@@ -1515,3 +1515,62 @@ class TestTheFilmFollowsOneCard:
         s = animate.scene(filmed, self.CARD)
         assert sorted(p["name"] for p in s["parts"]) == ["body", "end", "end2", "slider", "tower", "weight"]
         assert len(s["thick"]) == 12 and s["green"] == self.CARD
+
+
+# ----------------------------------------- 12. three ideas for a faster shuttle
+class TestFasterCandidates:
+    """concepts.py: share the work out.  Plans first, then mixing with lists of cards, then the physics."""
+
+    @pytest.mark.parametrize("name, stacks, cards_a_push", [("two-slot", 1, 3), ("twin", 2, 6), ("wheel", 3, 9)])
+    def test_at_every_stop_all_stacks_load_while_as_many_slots_empty(self, name, stacks, cards_a_push):
+        import concepts as c
+        plan = next(p for p in c.CANDIDATES if p.name == name)
+        for stop in plan.ends if not plan.round else (0, 60, -60, 120):
+            load, drop = plan.loaded_and_dropped(stop)
+            assert len(load) == len(drop) == stacks                       # so no push is wasted
+            assert 3 * len(drop) == cards_a_push
+
+    def test_todays_shuttle_wastes_every_return(self):
+        import concepts as c
+        assert c.NOW.loaded_and_dropped(0) == ([0], {})
+        assert c.NOW.loaded_and_dropped(c.PITCH) == ([], {0: 1})
+
+    def test_the_twins_middle_tray_is_fed_from_both_sides(self):
+        import concepts as c
+        slot_from = {stop: [k for k, tray in c.TWIN.loaded_and_dropped(stop)[1].items() if tray == 1] for stop in c.TWIN.ends}
+        assert slot_from[c.TWIN.ends[0]] == [2] and slot_from[c.TWIN.ends[1]] == [1]     # slot 2 loads on the right, 1 on the left
+
+    def test_every_card_is_dealt_once_and_in_threes(self):
+        import random
+        import concepts as c
+        for plan in (c.NOW, *c.CANDIDATES):
+            piles, _ = c.deal(plan, list(range(100)), random.Random(3))
+            assert sorted(k for p in piles for k in p) == list(range(100))
+        piles, _ = c.deal(c.TWO_SLOT, list(range(12)), random.Random(3))
+        assert sorted(piles) == [[0, 1, 2, 6, 7, 8], [3, 4, 5, 9, 10, 11]]
+
+    def test_pushes_a_pass(self):
+        import concepts as c
+        pushes = {p.name: c.mix(p, 1, trials=60)[1] for p in (c.NOW, *c.CANDIDATES)}
+        assert pushes["today"] == 67 and pushes["two-slot"] == 34
+        assert 17 <= pushes["twin"] <= 18.5 and 12 <= pushes["wheel"] <= 13.5
+
+    def test_passes_to_mix_as_the_drawing_says(self):
+        import concepts as c
+        for plan, says in ((c.NOW, 8), (c.TWO_SLOT, 6), (c.TWIN, 6), (c.WHEEL, 8)):
+            assert abs(c.passes_to(plan, 0.105, limit=12, choose=0.2, trials=100) - says) <= 1
+
+    def test_why_the_deck_should_be_cut_between_passes(self):
+        """99 cards in exact threes: without a cut the same threes stay together for ever."""
+        import concepts as c
+        never, _ = c.mix(c.TWO_SLOT, 8, n=99, cut=False, trials=30)
+        cut, _ = c.mix(c.TWO_SLOT, 8, n=99, cut=True, trials=30)
+        assert never[-1] >= 0.6 and cut[-1] < 0.2
+
+    @pytest.mark.parametrize("name", ["two-slot", "twin", "wheel"])
+    def test_a_small_deck_comes_out_clean_in_the_physics_engine(self, name):
+        import concepts as c
+        plan = next(p for p in c.CANDIDATES if p.name == name)
+        r = c.Rig(plan, n=24, seed=1).run()
+        assert r.clean and sum(map(len, r.piles)) == 24
+        assert r.peak < 10                                                # N: an easy push

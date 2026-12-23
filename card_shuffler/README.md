@@ -417,6 +417,23 @@ Mixing, by the model in `shuffle_sim.py` (100 cards, neighbours still together):
 The comb is quicker: a drop is over in a second. A pass of the shuttle is 34 strokes,
 roughly half a minute to a minute of work.
 
+### Faster: three candidates
+
+![candidates](concepts.png)
+
+Plans only, no parts yet (`concepts.py`; tests: `TestFasterCandidates`). Same hand speed for all, 100 cards.
+
+| | Pushes a pass | Seconds a pass | Passes to 10% neighbours | Pushing time to get there | Clean, up to 600 mm/s | Clean, 700 mm/s and thin sleeves |
+|---|---|---|---|---|---|---|
+| today | 67 | 29 | 8 | 3 min 50 s | see above | 3 of 4 |
+| two-slot slider | 34 | 16 | 6 | 1 min 35 s | 7 of 7 | 3 of 4 |
+| twin stacks | 18 | 8 | 6 | 50 s | 7 of 7 | 3 of 4 |
+| wheel | 12 | 7 | 8 | 1 min | 7 of 7 | 0 of 4 |
+
+Seconds leave out picking up the piles. Mixing assumes a cut between passes: packets are exactly
+three cards, and without a cut a deck of 99 keeps the same threes together for ever.
+The wheel's slots need 6 mm of extra length and bevels all round, or card corners catch on them.
+
 ### What it still does not like
 
 * **Stopping short.** 8 mm short of the stop jammed 4 decks in 12. Hence the stops.
