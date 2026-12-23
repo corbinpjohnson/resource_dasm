@@ -1427,3 +1427,91 @@ class TestKnownLimits:
         square = _score(P, replace(FLAT, blade_steps=False), drops=16)
         rounded = _score(P, replace(FLAT, blade_steps=False, edge_radius=0.2), drops=16)
         assert rounded.clean > square.clean
+
+
+# ----------------------------------------- 11. the film: one green card, from deck to tray
+import numpy as np  # noqa: E402
+
+from shuttle import Shuttle  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def filmed():
+    """A short real run: the green card is the middle one of the third stroke."""
+    import animate
+    return animate.record(n=12, seed=2)
+
+
+class TestTheFilmFollowsOneCard:
+    """animate.py shows a recorded run of the physics; it adds slow motion, a camera and words, but no movement."""
+    CARD = 7
+
+    def test_the_card_drops_in_then_goes_out_then_falls_then_lies_still(self, filmed):
+        import animate
+        j = animate.journey(filmed, self.CARD)
+        assert j.calls < j.drops_in < j.leaves < j.over_edge < j.lands < filmed.t[-1]
+        i = np.searchsorted(filmed.t, j.drops_in)
+        assert filmed.cards[i, self.CARD, 2] < Shuttle().depth            # in the window ...
+        assert abs(filmed.cards[i, self.CARD, 0]) < 5                     # ... under the deck
+        assert filmed.cards[-1, self.CARD, 2] < -60                       # and at last at the foot of a tray
+
+    def test_its_place_in_the_pile_is_counted_from_the_real_ending(self, filmed):
+        import animate
+        j = animate.journey(filmed, self.CARD)
+        end = filmed.cards[-1]
+        same = [k for k in range(12) if np.sign(end[k, 0]) == np.sign(end[self.CARD, 0])]
+        assert j.pile == len(same)
+        assert sorted(same, key=lambda k: end[k, 2])[j.place - 1] == self.CARD
+        assert j.side == ("left" if end[self.CARD, 0] < 0 else "right")
+
+    def test_a_card_that_never_leaves_has_no_story(self, filmed):
+        import animate
+        from dataclasses import replace
+        stays = replace(filmed, cards=np.repeat(filmed.cards[:1], len(filmed.t), axis=0))
+        with pytest.raises(ValueError):
+            animate.journey(stays, self.CARD)
+
+    def test_the_shots_cover_the_run_once_in_order_and_slow_down_for_the_green_card(self, filmed):
+        import animate
+        shots = animate.storyboard(filmed, self.CARD)
+        assert shots[0].start == filmed.t[0] and shots[-1].stop == filmed.t[-1]
+        assert all(a.stop == b.start for a, b in zip(shots, shots[1:]))   # nothing left out
+        slowness = {s.says: s.lasts / (s.stop - s.start) for s in shots if s.stop > s.start}
+        carried = next(v for k, v in slowness.items() if "carries" in k)
+        assert carried > 10 and carried == max(slowness.values())
+
+    def test_time_never_runs_backwards_and_the_camera_never_jumps(self, filmed):
+        import animate
+        f = animate.frames(animate.storyboard(filmed, self.CARD))
+        assert all(a["t"] <= b["t"] for a, b in zip(f, f[1:]))
+        assert max(np.linalg.norm(np.subtract(a["look"], b["look"])) for a, b in zip(f, f[1:])) < 8
+        assert len(f) == sum(round(s.lasts * animate.FPS) for s in animate.storyboard(filmed, self.CARD))
+
+    def test_between_two_records_the_cards_are_between_them(self, filmed):
+        import animate
+        x, _, q = animate.pose_at(filmed, float(filmed.t[40]))
+        assert x == pytest.approx(filmed.slider[40]) and np.allclose(q, filmed.cards[40], atol=1e-4)
+        _, _, mid = animate.pose_at(filmed, float(filmed.t[40] + filmed.t[41]) / 2)
+        assert np.allclose(mid[:, :3], (filmed.cards[40, :, :3] + filmed.cards[41, :, :3]) / 2, atol=1e-3)
+        assert np.allclose(np.linalg.norm(mid[:, 3:], axis=1), 1)
+
+    def test_the_green_line_is_where_the_card_has_been_and_no_further(self, filmed):
+        import animate
+        j = animate.journey(filmed, self.CARD)
+        for t in (j.leaves, j.over_edge, j.lands):
+            line = np.array(animate.path_to(filmed, self.CARD, t))
+            assert np.allclose(line[0], filmed.cards[0, self.CARD, :3], atol=1e-3)
+            assert np.allclose(line[-1], animate.pose_at(filmed, t)[2][self.CARD, :3], atol=2e-3)
+        assert abs(line[-1][0]) > Shuttle().floor_x
+
+    def test_a_kept_run_comes_back_the_same(self, filmed, tmp_path):
+        import animate
+        filmed.save(tmp_path / "run.npz")
+        again = animate.Record.load(tmp_path / "run.npz")
+        assert again.clean == filmed.clean and np.array_equal(again.cards, filmed.cards)
+
+    def test_the_picture_has_every_printed_piece(self, filmed):
+        import animate
+        s = animate.scene(filmed, self.CARD)
+        assert sorted(p["name"] for p in s["parts"]) == ["body", "end", "end2", "slider", "tower", "weight"]
+        assert len(s["thick"]) == 12 and s["green"] == self.CARD

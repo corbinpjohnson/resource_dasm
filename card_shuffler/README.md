@@ -350,6 +350,8 @@ Not printed or tested for real yet. The gate has no end stop: it pulls right out
 
 ## A different machine: the shuttle
 
+`green_card.mp4` follows one card from the deck to its tray (made by `animate.py` from a 100-card physics run).
+
 The comb stands the deck on edge and asks every card to find a 4 mm slot. All
 its jams come from that. The shuttle lays the deck flat instead. A slider with a
 card-shaped window, three cards deep, runs under the stack; each stroke carries
