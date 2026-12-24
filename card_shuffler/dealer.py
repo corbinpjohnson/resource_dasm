@@ -13,6 +13,9 @@ What the physics engine taught (Rig below; tests: TestTheCombDealer...):
 * The comb must stand still while a card goes in.  If it creeps, it sweeps the card away.
   So the pick roller is cut away, one turn feeds one card, and an internal Geneva wheel on
   the same shaft moves the comb only between cards.
+* Real cards bend.  A curled deck presses harder on the card being pulled, and exit rollers
+  that slip let it out late, onto a moving comb.  They must squeeze with about 2 N: at 1 N
+  they slip, from 3 N a bent nose cannot push in between them.
 * Each slot has a sloping roof with its mouth on the uphill side.  The machine leans back,
   so cards in a slot lie downhill, and the next card comes in beside them, not on top.
   It has to lean well back: at 20 degrees 1 card in 90 of a full deck landed on top.
@@ -54,6 +57,7 @@ class Dealer:
     proud: float = 0.6             # the pick roller stands this far out of the wall
     push_from: float = 1.5         # the weight presses on the deck between these heights
     push_to: float = 34.0           # low, by the roller: pressing the whole face let curled cards lift off it
+    guide_to: float = -10.0        # the gate's walls go down to here: at -6 bent noses caught on the way
     throat: float = 20.0           # below the exit rollers a guide keeps the card's back straight for this far ...
     lip: float = 8.0               # ... but in front it ends here: a card must be free to follow its nose
     # --- comb ---------------------------------------------------------------
@@ -106,6 +110,11 @@ class Dealer:
         u = (phase + self.geneva_turn(turns) * 2.0 * self.gear_a / self.gear_b) % 2.0
         return 2.5 + self.stroke * (u if u < 1 else 2 - u)
 
+    @property
+    def lands(self) -> float:
+        """Turns after a card's own turn begins, when it is falling into its slot: before the comb moves."""
+        return self.comb_starts - 0.2
+
     def crank_turns(self, cards: int) -> float:
         return cards / self.crank_up
 
@@ -115,7 +124,7 @@ def deal(deck: list, d: Dealer, phase: float) -> list:
     """The order in the tray, if every card lands in the slot under the gate."""
     slots = [[] for _ in range(d.slots)]
     for k, card in enumerate(deck):
-        s = d.comb_at(k + 0.9, phase)
+        s = d.comb_at(k + d.lands, phase)
         slots[min(d.slots - 1, int((s + d.mouth / 2 + d.fin) // d.pitch))].append(card)
     return [c for s in slots for c in s]
 
@@ -184,7 +193,7 @@ class Rig:
     mu_print: float = 0.30         # sleeve on print
     rubber: float = 0.9
     weight: float = 0.35           # kg, behind the deck; with 0.15 the roller slipped on cards curled 2 mm
-    nip: float = 1.0                # N, the idler on the exit roller
+    nip: float = 2.0                # N, the idler on the exit roller.  At 1 it slips on the card, from 3 a curled nose cannot get in
     exit_roller: bool = True
     comb_creeps: bool = False      # for the tests: the comb moves all the time instead of between cards
     watch_every: float = 0.0       # s; keep every card's place this often
@@ -196,7 +205,7 @@ class Rig:
     curl: float = 0.0              # mm its middle stands off a flat table; more than 0 bows towards the roller
     curl_mixed: bool = False       # each card bows one way or the other at random
     bent_edge: float = 0.0         # degrees, the leading strip of every third card; the sign is the way
-    give_up: float = 1.6           # stop after this many times the turns it should need
+    give_up: float = 2.5           # stop after this many times the turns it should need
 
     def xml(self, thick) -> str:
         d, hy = self.d, self.d.card_y / 2 + 1
@@ -208,11 +217,11 @@ class Rig:
         def drum(r, half=30, more=""):
             return f'<geom type="cylinder" size="{r*MM} {half*MM}" euler="{math.pi/2} 0 0" {more}/>'
         top, ez = d.card_z + 6, d.exit_z
-        fixed = [box(d.gate, self.n * self.card_t + 30, -hy, hy, -6, 0),
+        fixed = [box(d.gate, self.n * self.card_t + 30, -hy, hy, -6, 0), box(d.gate, d.gate + 2, -hy, hy, d.guide_to, 0),
                  box(-d.proud - 1.7, -d.proud, -hy, hy, d.pick_z + (8 if d.proud < 1 else 9.5), top),
                  box(-2, -0.3, -hy, hy, ez - d.throat, ez - 5), box(1.6, 3.4, -hy, hy, ez - d.lip, ez - 5)]
         if d.pick_z > 8:
-            fixed.append(box(-2, -0.3, -hy, hy, -6, d.pick_z - 9))
+            fixed.append(box(-1.6, -0.3, -hy, hy, d.guide_to, d.pick_z - 9))
         fixed += [box(-160, 170, s * hy, s * (hy + 3), d.tray_floor - 5, top) for s in (-1, 1)]
         # the pick roller: a drum cut away except for an arc, here a row of thin rods round that arc
         rods, r0 = [], 2.5

@@ -62,6 +62,10 @@ class Train:
     @property
     def pin(self): return self.reach * math.sin(math.pi / self.d.geneva)
     @property
+    def pin_at(self) -> float:
+        """Degrees the arm with the pin is set back on the pick roller's shaft: it points up in the middle of the comb's move."""
+        return -360 * (self.d.comb_starts + (0.5 + 1 / self.d.geneva) / 2)
+    @property
     def wheel(self): return (self.pick[0], self.pick[1] - self.reach)
     @property
     def coarse(self) -> float:
@@ -113,6 +117,7 @@ def shapes(t: Train = Train()) -> dict:
     # --- what stands still
     hop = _box(d.gate, 92, -50, 50, -6, 0).union(_box(-2.4, -d.proud, -50, 50, d.pick_z + 9, 74))
     hop = hop.union(_box(-2.4, -0.3, -50, 50, -6, d.pick_z - 9.5)).union(_box(1.6, 4, -50, 50, d.exit_z - d.throat, d.exit_z - 5.3))
+    hop = hop.union(_box(d.gate, d.gate + 2, -50, 50, d.guide_to, -5)).union(_box(-1.6, -0.3, -50, 50, d.guide_to, -5))   # guides
     hop = hop.union(_box(-2.4, -0.3, -50, 50, d.exit_z - d.throat, d.exit_z - 5))
     for y in (-50, 47):
         hop = hop.union(_prism_y([(-27, -36), (6, -36), (6, -6), (92, -6), (92, 74), (-27, 74)], y, y + 3))
@@ -159,7 +164,8 @@ def shapes(t: Train = Train()) -> dict:
     arc = [(0, 0)] + [(R * math.cos(b), -R * math.sin(b)) for b in (-2 * math.pi * d.pick_arc * i / n for i in range(n + 1))]
     drum = _prism_y(arc, -30, 30).union(_rod(8.2, -30, 30)).union(_rod(3, -50, 64))
     s["pick"] = (drum.union(_gear(t.pick_teeth, t.fine, 51, 55, 0)).union(_gear(t.crank_small, t.fine, 56, 60, 0))
-                 .union(_box(-3.5, 3.5, 61, 64, -2, t.pin + 3)).union(_rod(1.9, 61, 71, 0, t.pin)), red, t.pick)
+                 .union(_box(-3.5, 3.5, 61, 64, -2, t.pin + 3).union(_rod(1.9, 61, 71, 0, t.pin))
+                        .rotate((0, 0, 0), (0, 1, 0), t.pin_at)), red, t.pick)
     s["exit"] = (_rod(d.exit_r, -30, 30).union(_rod(2.5, -50, 55)).union(_gear(t.exit_teeth, t.fine, 51, 55, 0)), red, t.exit)
     s["idler"] = (_rod(d.idler_r, -30, 30).union(_rod(2, -50, 50)), dark, (d.idler_r + 0.3, d.exit_z))
     s["idle"] = (_gear(t.between, t.fine, 51, 55, 0).union(_rod(2, 47, 58)), dark, t.idle)
@@ -175,7 +181,7 @@ def shapes(t: Train = Train()) -> dict:
     s["wheel"] = (wheel.union(_rod(4, 70, 75)), dark, t.wheel)
     half = _gear(80, 2 * r / 80, 52.5, 57.5, 0, start=0.5 - 20, only=0.5).union(_rod(5, 57, 75)).union(_gear(d.gear_b, t.coarse, 65, 71, 0))
     s["pinion"] = (half, orange, t.pinion)
-    s["weight"] = (_box(0, 8, -40, 40, 3, d.card_z - 3).union(_box(8, 26, -12, 12, 26, 38)), dark, None)
+    s["weight"] = (_box(0, 8, -40, 40, d.push_from, d.push_to).union(_box(8, 26, -12, 12, 12, 24)), dark, None)
     return s
 
 

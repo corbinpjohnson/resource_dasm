@@ -1658,7 +1658,7 @@ class TestTheCombDealersDrive:
         fullest = []
         for k in range(40):
             order = deal(list(range(100)), d, k / 20)
-            slots = [min(d.slots - 1, int((d.comb_at(c + 0.9, k / 20) + d.mouth / 2 + d.fin) // d.pitch)) for c in order]
+            slots = [min(d.slots - 1, int((d.comb_at(c + d.lands, k / 20) + d.mouth / 2 + d.fin) // d.pitch)) for c in order]
             fullest.append(max(slots.count(s) for s in range(d.slots)))
         assert room == 16 and max(fullest) <= room
 
@@ -1678,6 +1678,16 @@ class TestTheCombDealersDrive:
         t = Train()
         surface = t.pick_teeth / t.exit_teeth * t.d.exit_r / t.d.pick_r
         assert surface == pytest.approx(t.d.exit_fast, rel=0.01)
+
+    def test_the_pin_sits_in_a_slot_of_the_wheel_while_it_turns_it(self):
+        from dealer_film import Train
+        t = Train()
+        for u in np.linspace(t.d.comb_starts + 0.01, t.d.comb_starts + 0.6, 9):
+            a = t.angles(u, 0.0)
+            pin = math.radians(a["pick"] + t.pin_at)
+            x, z = t.pin * math.sin(pin), t.reach + t.pin * math.cos(pin)     # seen from the wheel's shaft
+            slot = (math.degrees(math.atan2(x, z)) - a["wheel"]) % (360 / t.d.geneva)
+            assert slot == pytest.approx(180 / t.d.geneva, abs=0.01)
 
     def test_half_a_turn_of_the_pinion_is_one_stroke(self):
         from dealer_film import Train
@@ -1794,9 +1804,14 @@ class TestCardsThatBend:
 
     def test_why_the_weight_is_heavier_and_presses_low(self):
         """With the first feeder a deck curled by 2 mm stood off the roller, or was held off it, and nothing came out."""
-        first = dict(d=Dealer(proud=0.3, push_from=3, push_to=64), weight=0.15)
+        first = dict(d=Dealer(proud=0.3, push_from=3, push_to=64, guide_to=-6), weight=0.15, nip=1)
         for curl in (2, -2):
             assert Rig(seed=1, curl=curl, **self.BENDY, **first).run().dealt == 0
+
+    def test_why_the_exit_rollers_squeeze_with_two_newtons(self):
+        """Softer, they slip on the card and the feed falls behind; harder, a nose bent back cannot push in between them."""
+        turns = {nip: Rig(seed=2, bent_edge=-10, nip=nip, **self.BENDY).run().turns for nip in (1, 2, 5)}
+        assert turns[2] < min(turns[1], turns[5])
 
 
 class TestTheDealersFilm:
