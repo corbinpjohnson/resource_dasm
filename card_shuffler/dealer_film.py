@@ -186,6 +186,19 @@ def shapes(t: Train = Train()) -> dict:
 
 
 # ---------------------------------------------------------------- what to show
+THREE = (6, 7, 8)                  # the neighbours the film follows, counted from 0
+
+
+@dataclass(frozen=True)
+class Tag:
+    """A name on the picture, with a line to what it names."""
+    says: str
+    at: tuple                      # mm, in the machine's frame, or from the middle of the comb's start or of a card
+    dx: float                      # where the words stand from there, in pixels
+    dy: float
+    on: object = "still"           # "still", "comb", or a card's number
+
+
 @dataclass(frozen=True)
 class Shot:
     start: float                   # s of the run (after its end: s of the lift)
@@ -197,20 +210,46 @@ class Shot:
     turn: float                    # ... and from where round the machine: 0 in front, 180 behind
     kind: str = "deal"             # "load", "deal" or "lift"
     cut: bool = True               # cut the front away
+    paint: str = "three"           # "three": only the followed cards have colour.  "rainbow": all, by their old order
+    tags: tuple = ()
+    raised: float = 0.0            # mm the followed cards are drawn up out of the deck
 
 
-def storyboard(end: float, lifted: float, cards: int) -> list:
-    mid, gate = (-12, 0, -62), (4, 0, -8)
+def ordinal(n: int) -> str:
+    return f"{n}{'th' if n % 100 in (11, 12, 13) else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def places(order) -> dict:
+    """For each of the three cards the film follows: its place before and after."""
+    order = [int(k) for k in order]
+    return {k: (ordinal(k + 1), ordinal(order.index(k) + 1)) for k in THREE}
+
+
+def storyboard(end: float, lifted: float, cards: int, went: dict) -> list:
+    d = Dealer()
+    mid, comb = (-12, 0, -62), d.comb_top
     T = lambda turns: 0.05 + turns / 4.0
+    k, w = THREE[0], d.width
+    roller, gate = Tag("Roller", (-d.pick_r, -30, d.pick_z), -170, -60), Tag("Gate, one card wide", (d.gate, -46, -3), 190, 40)
     return [
         Shot(0, 0, 3.5, "Drop the whole deck in", mid, 840, -28, "load", False),
-        Shot(0, T(6), 5.5, "Turn the crank", mid, 760, 0),
-        Shot(T(6), T(8), 9.0, "The roller peels off one card. The gate holds the rest back", gate, 120, 0),
-        Shot(T(8), T(11), 9.0, "The comb waits, the card drops in, the comb moves on", (4, 0, -112), 250, 0),
-        Shot(T(11), T(23), 8.0, "One crank drives it all. The big wheel makes the comb stop and go", (-12, 60, -62), 700, 152, "deal", False),
-        Shot(T(23), end, 9.0, f"{cards} cards, about half a minute of cranking", mid, 760, 0),
-        Shot(0, lifted, 5.0, "Take the tray out and lift the comb away: one deck", (-10, 0, -105), 520, 0, "lift"),
-        Shot(lifted, lifted, 5.0, "The colours show the old order: neighbours are now far apart", (-25, 0, -128), 330, -8, "lift"),
+        Shot(0, T(k - 0.6), 8, "Turn the crank. It drives every part", mid, 760, 0, tags=(
+            Tag("Deck", (45, -46, 50), 190, -30), Tag("Rollers", (-8, -46, 0), -210, 10), Tag("Comb with 8 slots", (w, -46, comb - 8), 190, -30, "comb"),
+            Tag("Tray", (0, -46, d.tray_floor + 12), -200, 30, "comb"))),
+        Shot(T(k - 0.6), T(k - 0.1), 4, "Follow three cards that lie side by side", (4, 0, -2), 130, 0, tags=(
+            Tag("Three neighbours", (1.0, -46, 16), -230, 40),)),
+        Shot(T(k - 0.1), T(k + 0.25), 7, "One turn of the roller pushes out one card", (4, 0, -2), 130, 0, tags=(roller, gate)),
+        Shot(T(k + 0.25), T(k + 0.8), 6, "Two smaller rollers pull it clear of the deck", (4, 0, -26), 170, 0, tags=(
+            Tag("Pulls", (-d.exit_r, -30, d.exit_z), -200, 30), Tag("Presses", (d.idler_r + 0.3, -30, d.exit_z), 210, 30))),
+        Shot(T(k + 0.8), T(k + 1.25), 5, "The comb is standing still, so the card drops into a slot", (4, 0, -108), 260, 0),
+        Shot(T(k + 1.25), T(k + 3.3), 9, "The comb moves on, so the next cards land in other slots", (4, 0, -112), 380, 0),
+        Shot(T(k + 3.3), T(k + 14), 8, "From behind: a stop-and-go wheel moves the comb between cards", (-12, 60, -62), 700, 152, "deal", False, tags=(
+            Tag("Crank", (Train().crank[0], 92, Train().crank[1]), 260, -30), Tag("Stop-and-go wheel", (-12, 71, -20), -300, -40),
+            Tag("Slides the comb to and fro", (-12, 71, -130), -330, 60))),
+        Shot(T(k + 14), end, 7, f"All {cards} cards, about {end:.0f} seconds. The colours show the old order", mid, 760, 0, paint="rainbow"),
+        Shot(0, lifted, 5, "Lift the comb away: one shuffled deck", (-10, 0, -105), 520, 0, "lift", paint="rainbow"),
+        Shot(lifted, lifted, 7, "The three neighbours are now far apart", (-25, 0, -112), 400, -8, "lift", raised=34.0, tags=tuple(
+            Tag(f"{was} is now {now}", (0, 0, d.card_z / 2), *stand, c) for stand, (c, (was, now)) in zip(((-240, 0), (-40, -110), (230, -40)), went.items()))),
     ]
 
 
@@ -227,7 +266,8 @@ def frames(shots: list, fps: int = FPS) -> list:
             u = i / max(n - 1, 1)
             c = was + (to - was) * _ease(min(1.0, u * s.lasts / 1.5))
             fade = min(1.0, i / fps / 0.25)
-            out.append({"t": s.start + (s.stop - s.start) * u, "u": u, "kind": s.kind, "cut": s.cut, "says": s.says, "fade": round(fade, 3),
+            out.append({"t": s.start + (s.stop - s.start) * u, "u": u, "kind": s.kind, "cut": s.cut, "says": s.says, "fade": round(fade, 3), "paint": s.paint,
+                        "names": s.tags, "raised": s.raised * _ease(min(1.0, i / fps / 1.8)), "named": round(min(1.0, max(0.0, (i / fps - 0.9) / 0.4)), 3),
                         "look": c[:3].round(2).tolist(), "span": round(float(c[3]), 2), "turn": round(float(c[4]), 2)})
         was = to
     return out
@@ -244,11 +284,30 @@ def pose_at(times, cards, t: float) -> np.ndarray:
     return q
 
 
+def up_of(q) -> np.ndarray:
+    """The way a card's top edge points."""
+    w, x, y, z = q[3:]
+    return np.array([2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)])
+
+
+def tag_places(tags, cards, comb: float, lift: float = 0.0) -> list:
+    out = []
+    for g in tags:
+        at = np.array(g.at, float)
+        if g.on == "comb":
+            at += (-comb, 0, lift)
+        elif g.on != "still":
+            at = cards[g.on][:3] + up_of(cards[g.on]) * g.at[2]
+        out.append({"says": g.says, "at": at.round(2).tolist(), "dx": g.dx, "dy": g.dy, "card": g.on if isinstance(g.on, int) else -1})
+    return out
+
+
 # ---------------------------------------------------------------- drawing it
 PAGE = """<!DOCTYPE html><meta charset="utf-8"><style>
 body{margin:0;background:#eef0ee;overflow:hidden}canvas{display:block}
 #says{position:absolute;left:0;right:0;bottom:0;height:84px;background:#fff;text-align:center;font:600 29px/80px "DejaVu Sans",Arial,sans-serif;color:#1d2a26}
-</style><div id="says"></div><script src="three.js"></script><script src="scene.js"></script><script>
+#tags{position:absolute;left:0;top:0}#tags text{font:600 21px "DejaVu Sans",Arial,sans-serif;text-anchor:middle}
+</style><svg id="tags" width="1280" height="636"></svg><div id="says"></div><script src="three.js"></script><script src="scene.js"></script><script>
 const S=SCENE,W=1280,H=636,lean=S.lean*Math.PI/180,UP=new THREE.Vector3(Math.sin(lean),0,Math.cos(lean));
 const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);r.localClippingEnabled=true;
 r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;document.body.appendChild(r.domElement);
@@ -263,9 +322,12 @@ const plane=new THREE.Plane(new THREE.Vector3(0,1,0),46.2),named={};
 for(const p of S.parts){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p.xyz,3));g.computeVertexNormals();
   const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:p.color,roughness:.75,side:THREE.DoubleSide,transparent:p.name=='back',opacity:1}));m.castShadow=m.receiveShadow=true;
   if(p.at)m.position.set(p.at[0],0,p.at[1]);scene.add(m);named[p.name]=m;}
-const n=S.thick.length,cards=S.thick.map((t,k)=>{const c=new THREE.Color().setHSL(.78*k/(n-1),.72,.5+.08*(k%2));
+const n=S.thick.length,mark=['#12a150','#2563eb','#d6336c'],plain=k=>new THREE.Color(k%2?'#f3efe4':'#cfc8b8');
+const cards=S.thick.map((t,k)=>{const c=new THREE.Color().setHSL(.78*k/(n-1),.72,.5+.08*(k%2));
   const m=new THREE.Mesh(new THREE.BoxGeometry(t*.86,S.card_y,S.card_z),new THREE.MeshStandardMaterial({color:c,roughness:.6}));m.castShadow=m.receiveShadow=true;scene.add(m);return m;});
+const rainbow=cards.map(c=>c.material.color.clone());
 window.draw=f=>{
+  cards.forEach((c,k)=>c.material.color.copy(f.paint=='rainbow'?rainbow[k]:S.three.includes(k)?new THREE.Color(mark[S.three.indexOf(k)]):plain(k)));
   for(const k in f.angles)named[k].rotation.y=f.angles[k]*Math.PI/180;
   named.tray.position.x=named.comb.position.x=-f.comb;named.comb.position.z=f.lift;named.weight.position.set(f.weight,0,f.drop);
   f.cards.forEach((q,k)=>{cards[k].position.set(q[0],q[1],q[2]+f.drop*.92);cards[k].quaternion.set(q[4],q[5],q[6],q[3]);});
@@ -276,7 +338,11 @@ window.draw=f=>{
   const side=new THREE.Vector3(Math.cos(lean),0,-Math.sin(lean)),dir=new THREE.Vector3(0,-Math.cos(a)*Math.cos(e),0).addScaledVector(side,Math.sin(a)*Math.cos(e)).addScaledVector(UP,Math.sin(e));
   cam.position.copy(at).addScaledVector(dir,D);cam.lookAt(at);
   const l=new THREE.Vector3(0,behind?420:-420,0).addScaledVector(UP,520).addScaledVector(side,behind?200:-200);sun.position.copy(l);
-  const s=document.getElementById('says');s.textContent=f.says;s.style.color=`rgba(29,42,38,${f.fade})`;r.render(scene,cam);};
+  const s=document.getElementById('says');s.textContent=f.says;s.style.color=`rgba(29,42,38,${f.fade})`;r.render(scene,cam);
+  document.getElementById('tags').innerHTML=f.tags.map(g=>{const v=new THREE.Vector3(...g.at).project(cam),x=(v.x+1)/2*W,y=(1-v.y)/2*H,w=g.says.length*13+26;
+    const bx=Math.min(W-w/2-8,Math.max(w/2+8,x+g.dx)),by=Math.min(H-26,Math.max(26,y+g.dy)),c=g.card<0?'#1d2a26':mark[S.three.indexOf(g.card)];
+    return `<g opacity="${f.named}"><line x1="${x}" y1="${y}" x2="${bx}" y2="${by}" stroke="${c}" stroke-width="2.5"/><circle cx="${x}" cy="${y}" r="5" fill="${c}" stroke="#fff" stroke-width="1.5"/>`+
+      `<rect x="${bx-w/2}" y="${by-19}" width="${w}" height="38" rx="8" fill="#fff" stroke="${c}" stroke-width="2"/><text x="${bx}" y="${by+7.5}" fill="${c}">${g.says}</text></g>`;}).join('');};
 </script>"""
 
 
@@ -290,7 +356,7 @@ def scene(thick, t: Train = Train()) -> dict:
             xyz += p[np.array(tri)].round(3).ravel().tolist()
         out.append({"name": name, "color": colour, "xyz": xyz, "at": at})
     a = math.radians(d.lean)
-    return {"parts": out, "thick": [float(x) for x in thick], "card_y": d.card_y, "card_z": d.card_z, "lean": d.lean,
+    return {"parts": out, "three": list(THREE), "thick": [float(x) for x in thick], "card_y": d.card_y, "card_z": d.card_z, "lean": d.lean,
             "table": -140 * math.sin(a) + (d.tray_floor - 12) * math.cos(a) - 2}
 
 
@@ -306,7 +372,7 @@ def film(three_js: str, run, lifted, out: str, workers: int = 4, only=None) -> i
     from animate import SHOOT
     train, n = Train(), len(run["thick"])
     phase, todo = phase_of(run), []
-    shots = storyboard(float(run["t"][-1]), float(lifted["t"][-1]), n)
+    shots = storyboard(float(run["t"][-1]), float(lifted["t"][-1]), n, places(lifted["order"]))
     for i, f in enumerate(frames(shots)):
         if only is not None and i not in only:
             continue
@@ -319,7 +385,11 @@ def film(three_js: str, run, lifted, out: str, workers: int = 4, only=None) -> i
             q, when = pose_at(run["t"], run["cards"], t), t
             if f["kind"] == "load":
                 move["drop"] = 130 * (1 - min(1.0, f["u"] / 0.6) ** 2)
-        todo.append({**f, **move, "n": len(todo), "comb": float(np.interp(when, run["t"], run["comb"])),
+        for k in THREE:
+            q[k, :3] += f["raised"] * up_of(q[k])
+        comb = float(np.interp(when, run["t"], run["comb"]))
+        f["tags"] = tag_places(f.pop("names"), q, comb, move["lift"])
+        todo.append({**f, **move, "n": len(todo), "comb": comb,
                      "weight": float(np.interp(when, run["t"], run["weight"])), "cards": q.round(3).tolist(),
                      "angles": {k: round(a % 360, 3) for k, a in train.angles(max(when - 0.05, 0) * 4, phase).items()}})
     with tempfile.TemporaryDirectory() as tmp:

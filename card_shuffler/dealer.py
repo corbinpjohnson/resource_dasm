@@ -207,12 +207,14 @@ class Rig:
     bent_edge: float = 0.0         # degrees, the leading strip of every third card; the sign is the way
     give_up: float = 2.5           # stop after this many times the turns it should need
 
-    def xml(self, thick) -> str:
-        d, hy = self.d, self.d.card_y / 2 + 1
+    @staticmethod
+    def _box(x0, x1, y0, y1, z0, z1, more=""):
+        return (f'<geom type="box" pos="{(x0+x1)/2*MM} {(y0+y1)/2*MM} {(z0+z1)/2*MM}" '
+                f'size="{abs(x1-x0)/2*MM} {abs(y1-y0)/2*MM} {abs(z1-z0)/2*MM}" {more}/>')
 
-        def box(x0, x1, y0, y1, z0, z1, more=""):
-            return (f'<geom type="box" pos="{(x0+x1)/2*MM} {(y0+y1)/2*MM} {(z0+z1)/2*MM}" '
-                    f'size="{abs(x1-x0)/2*MM} {abs(y1-y0)/2*MM} {abs(z1-z0)/2*MM}" {more}/>')
+    def feeder(self, tag: str = "", weight_y: float = 40) -> tuple:
+        """The hopper, gate, rollers and weight: (list of what stands still, what moves).  tag: ends the names of what moves."""
+        d, hy, box = self.d, self.d.card_y / 2 + 1, self._box
 
         def drum(r, half=30, more=""):
             return f'<geom type="cylinder" size="{r*MM} {half*MM}" euler="{math.pi/2} 0 0" {more}/>'
@@ -222,7 +224,6 @@ class Rig:
                  box(-2, -0.3, -hy, hy, ez - d.throat, ez - 5), box(1.6, 3.4, -hy, hy, ez - d.lip, ez - 5)]
         if d.pick_z > 8:
             fixed.append(box(-1.6, -0.3, -hy, hy, d.guide_to, d.pick_z - 9))
-        fixed += [box(-160, 170, s * hy, s * (hy + 3), d.tray_floor - 5, top) for s in (-1, 1)]
         # the pick roller: a drum cut away except for an arc, here a row of thin rods round that arc
         rods, r0 = [], 2.5
         for i in range(15):
@@ -231,9 +232,25 @@ class Rig:
                         f'euler="{math.pi/2} 0 0" friction="{self.rubber} 0.001 0.0001" priority="1" mass="0.3"/>')
         rubber = f'friction="{self.rubber} 0.001 0.0001" priority="1" mass="5"'
         exits = "" if not self.exit_roller else f'''
-<body name="exit" pos="{-d.exit_r*MM} 0 {ez*MM}"><joint name="exit" type="hinge" axis="0 1 0"/>{drum(d.exit_r, more=rubber)}</body>
-<body name="idler" pos="{(d.idler_r+0.3)*MM} 0 {ez*MM}"><joint name="press" type="slide" axis="1 0 0" stiffness="{self.nip/0.004}" springref="-0.004" limited="true" range="0 0.004" damping="2"/>
- <joint name="spin" type="hinge" axis="0 1 0" damping="1e-6"/>{drum(d.idler_r, more='friction="0.4 0.001 0.0001" priority="1" mass="0.01"')}</body>'''
+<body name="exit{tag}" pos="{-d.exit_r*MM} 0 {ez*MM}"><joint name="exit{tag}" type="hinge" axis="0 1 0"/>{drum(d.exit_r, more=rubber)}</body>
+<body name="idler{tag}" pos="{(d.idler_r+0.3)*MM} 0 {ez*MM}"><joint name="press{tag}" type="slide" axis="1 0 0" stiffness="{self.nip/0.004}" springref="-0.004" limited="true" range="0 0.004" damping="2"/>
+ <joint name="spin{tag}" type="hinge" axis="0 1 0" damping="1e-6"/>{drum(d.idler_r, more='friction="0.4 0.001 0.0001" priority="1" mass="0.01"')}</body>'''
+        moving = f'''<body name="pick{tag}" pos="{-d.pick_r*MM} 0 {d.pick_z*MM}"><joint name="pick{tag}" type="hinge" axis="0 1 0"/>{''.join(rods)}</body>{exits}
+<body name="weight{tag}"><joint name="weight{tag}" type="slide" axis="1 0 0"/>{box(0, 8, -weight_y, weight_y, d.push_from, d.push_to, f'mass="{self.weight}"')}</body>'''
+        return fixed, moving
+
+    def world(self, gravity: str, inside: str, assets: str = "") -> str:
+        dt = self.timestep
+        return f'''<mujoco><compiler angle="radian"/><size memory="600M"/>
+<option timestep="{dt}" cone="elliptic" gravity="{gravity}"/>{assets}
+<default><geom solref="{4*dt} 1" solimp="0.95 0.99 0.0001" friction="{self.mu_print} 0.001 0.0001" condim="3" contype="2" conaffinity="1"/>
+<default class="card"><geom friction="{self.mu} 0.001 0.0001" contype="1" conaffinity="3"/></default></default>
+<worldbody>{inside}</worldbody></mujoco>'''
+
+    def xml(self, thick) -> str:
+        d, hy, box = self.d, self.d.card_y / 2 + 1, self._box
+        fixed, moving = self.feeder()
+        fixed += [box(-160, 170, s * hy, s * (hy + 3), d.tray_floor - 5, d.card_z + 6) for s in (-1, 1)]
         comb, f, zt, zr = [], d.fin / 2, d.comb_top, d.roof_foot
         for i in range(d.slots + 1):
             x = i * d.pitch
@@ -248,16 +265,10 @@ class Rig:
                 box(-4, -f - 0.3, -hy, hy, d.tray_floor, d.roof_foot), box(d.width + f + 0.3, d.width + 4, -hy, hy, d.tray_floor, d.roof_foot)]
         heavy = '<inertial pos="0 0 0" mass="50" diaginertia="1 1 1"/>'
         cards = "".join(self._card(k, t) for k, t in enumerate(thick))
-        a, dt = math.radians(d.lean), self.timestep
-        return f'''<mujoco><compiler angle="radian"/><size memory="600M"/>
-<option timestep="{dt}" cone="elliptic" gravity="{-9.81*math.sin(a)} 0 {-9.81*math.cos(a)}"/>
-<default><geom solref="{4*dt} 1" solimp="0.95 0.99 0.0001" friction="{self.mu_print} 0.001 0.0001" condim="3" contype="2" conaffinity="1"/>
-<default class="card"><geom friction="{self.mu} 0.001 0.0001" contype="1" conaffinity="3"/></default></default>
-<worldbody>{''.join(fixed)}
-<body name="pick" pos="{-d.pick_r*MM} 0 {d.pick_z*MM}"><joint name="pick" type="hinge" axis="0 1 0"/>{''.join(rods)}</body>{exits}
+        a = math.radians(d.lean)
+        return self.world(f"{-9.81*math.sin(a)} 0 {-9.81*math.cos(a)}", f'''{''.join(fixed)}{moving}
 <body name="tray"><joint name="tray" type="slide" axis="1 0 0"/>{''.join(tray)}{heavy}</body>
-<body name="comb"><joint name="comb" type="slide" axis="1 0 0"/><joint name="lift" type="slide" axis="0 0 1"/>{''.join(comb)}{heavy}</body>
-<body name="weight"><joint name="weight" type="slide" axis="1 0 0"/>{box(0, 8, -40, 40, d.push_from, d.push_to, f'mass="{self.weight}"')}</body>{cards}</worldbody></mujoco>'''
+<body name="comb"><joint name="comb" type="slide" axis="1 0 0"/><joint name="lift" type="slide" axis="0 0 1"/>{''.join(comb)}{heavy}</body>{cards}''')
 
     def _bends(self, k: int) -> list:
         """The angle each joint of card k rests at, radians.  Joint 0 is at the tail, or at one side."""

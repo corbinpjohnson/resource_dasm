@@ -468,7 +468,7 @@ Designed and simulated, not printed.
 
 [Film: comb_dealer.mp4](comb_dealer.mp4)
 
-The fastest design here, and the only one that needs neither a split deck nor piles to gather.
+The easiest design here: it needs neither a split deck nor piles to gather. (Faster: the ring, below.)
 A roller feeds the deck one card at a time, and each card falls into one of eight slots of a
 comb that shuttles below. Lift the comb out of its tray and one shuffled deck is left.
 
@@ -481,17 +481,20 @@ and snap fits are not designed. The two rollers need rubber bands or TPU sleeves
 | two passes | 2% | 49.9 |
 
 One pass is 34 turns of the crank, about 26 s at four cards a second. (`deal` in `dealer.py`.)
-There is no dice in it: the outcome depends on where the comb starts, so leave it where it
-stopped. That is fine for a game at home, not for a casino.
+There are no dice in it. Even after two passes a card's likeliest follower can be guessed 1 time in 13;
+in a random deck it is 1 in 100. Fine for a game at home, not for a casino.
 
-Full 100-card decks in the physics engine, final design:
+Full 100-card decks of stiff cards in the physics engine, final design:
 
 | | Decks clean | Cards in a slot |
 |---|---|---|
-| normal sleeves | 5 of 5 | 500 of 500 |
+| normal sleeves | 2 of 2 | 200 of 200 |
 | thick sleeves, 0.63 mm | 1 of 1 | 100 of 100 |
-| worn rubber, friction 0.6 | 1 of 1 | 100 of 100 |
-| very grippy sleeves, friction 0.35 | 0 of 1 | 98 of 100 |
+| very grippy sleeves, friction 0.35 | 1 of 1 | 100 of 100 |
+
+Cards that bend (`strips` in `Rig`: stiff strips joined by springs, checked against beam theory):
+6 of 6 decks of 12 clean, curled 2 mm or with every third card's edge bent 10 degrees either way.
+Full decks of bending cards were not finished on the final design.
 
 A card that misses lies on top of the comb. It did not stop the machine: put it in any slot.
 
@@ -499,7 +502,9 @@ What it does not like:
 
 - **Haste.** Five cards a second lost 21 of 100 (measured before the last change).
 - **A loose gate.** It must be 0.80 mm. At 0.88 the next card creeps in, so it wants a screw to set it.
-- **Rigid cards are not real ones.** Curl, bent corners and static are not in the simulation.
+- **A weak or a fierce grip.** The lower rollers must squeeze with about 2 N. At 1 N they slip on curled
+  cards, and from 3 N a bent nose cannot push in.
+- **Static, dust and torn sleeves** are not in the simulation.
 
 Tried on the way and rejected: six layouts with gravity alone (cards arrive faster than they
 settle, and clump or bridge), one roller without a second pair (the deck pins the card's tail),
@@ -508,6 +513,56 @@ decks clean, against 7 of 8 at 30; one of those 8 was also run faster).
 
     python dealer.py 100 0 run.npz        # one full deck, about five minutes
     pytest test_shuffler.py -k "CombDealer or DealersFilm"     # two minutes
+
+## The ring: four feeders at once
+
+[Film: ring.mp4](ring.mp4)
+
+Four of the comb dealer's feeders stand over one turning ring of 20 slots. Cut the deck into four
+rough piles, drop one in each hopper, and turn the crank: every turn drops four cards into four
+different slots, then the ring moves on by one slot or two, as a cam with 29 uneven steps tells it.
+
+**Status: a simulated concept.** How one crank reaches the four feeders and the ring is not designed
+(the simulation simply turns them in step), nor are the frame, the cam or the bearings. It is about
+350 mm across, so the ring has to be printed in parts.
+
+| 100 cards | Cranking | Neighbours together | Runs | Likeliest follower guessed |
+|---|---|---|---|---|
+| ring, one pass | 7 to 8.5 s | 0% | 91 | often: it follows a pattern |
+| **ring, two passes** | **about 15 s** | 0.4% | 50.5 +- 2.9 | 2.7% |
+| comb dealer, one pass | 26 s | 6% | 47.4 +- 1.5 | 22% |
+| comb dealer, two passes | 52 s | 2% | 49.7 +- 3.0 | 7.7% |
+| a random order | | 2% | 50.4 +- 2.9 | 1.4% |
+
+(The last column is measured over 600 to 6000 shuffles; few shuffles make it look a little larger.)
+Loading, and lifting the feeders and the comb off between passes, comes on top and is not simulated,
+except the comb: it lifts out and leaves the cards standing. On paper every card lands where the
+physics put it (`test_the_cards_land_where_the_paper_model_says`).
+
+Full decks in the physics engine, at 4 turns a second unless noted:
+
+| | Decks clean | Cards in a slot |
+|---|---|---|
+| normal sleeves (some at 3.2 turns a second) | 13 of 13 | 1300 of 1300 |
+| thick sleeves, worn rubber | 2 of 2 | 200 of 200 |
+| 5 turns a second | 1 of 2 | 199 of 200 |
+| very grippy sleeves, friction 0.35, 3.2 to 4 turns a second | 1 of 6 | 584 of 600 |
+| bent edges, decks of 40 | 2 of 2 | 80 of 80 |
+| curled 1 to 1.5 mm, decks of 40 | 0 of 2 | 74 of 80 |
+
+A card that misses lies on top of the ring; put it in any slot. Curled cards and grippy sleeves are
+the weak spots, and cranking slower did not help the curled ones.
+
+What the simulation taught:
+
+- **Four feeders over four combs in a row do not work.** After two passes 81% of the cards are still in
+  the quarter of the deck they came from. In a ring every feeder reaches every slot.
+- **Steps of one or two slots, not three.** Jumps of three threw the standing cards under the mouths:
+  5 of 8 decks clean. Turning the ring the other way was worse: late cards were caught against the feeders.
+- **Uneven steps.** With even ones the order is easy to predict, even after two passes.
+
+    python ring.py 100 0 run.npz                    # one full deck, about two minutes
+    pytest test_shuffler.py -k "TestTheRing"        # twenty seconds
 
 ## Size and printing
 

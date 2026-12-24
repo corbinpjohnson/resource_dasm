@@ -16,6 +16,7 @@ Read top to bottom, these follow a deck through the machine:
    11. the film that follows one card through the shuttle
    12. three ideas for a faster shuttle
    13. the comb dealer: drop the deck in, turn a crank, lift out one shuffled deck
+   14. the ring: four feeders at once over a turning ring of slots
 
 Run with:  pytest test_shuffler.py                   (about an hour on 4 cores)
            pytest test_shuffler.py -k "not Physics and not Limits"   (15 seconds: geometry and statistics only)
@@ -1814,6 +1815,9 @@ class TestCardsThatBend:
         assert turns[2] < min(turns[1], turns[5])
 
 
+WAS_NOW = {6: ("7th", "1st"), 7: ("8th", "2nd"), 8: ("9th", "3rd")}
+
+
 class TestTheDealersFilm:
     """dealer_film.py: which moments it shows, and that the drawing keeps step with the physics."""
 
@@ -1825,14 +1829,139 @@ class TestTheDealersFilm:
 
     def test_time_never_runs_backwards_within_a_part(self):
         from dealer_film import frames, storyboard
-        fs = frames(storyboard(25.5, 1.8, 100))
+        fs = frames(storyboard(25.5, 1.8, 100, WAS_NOW))
         for kind in ("deal", "lift"):
             t = [f["t"] for f in fs if f["kind"] == kind]
             assert t == sorted(t)
-        assert 30 <= len(fs) / 30 <= 60
+        assert 45 <= len(fs) / 30 <= 70
+
+    def test_the_story_follows_three_neighbours_and_says_where_they_went(self):
+        from dealer_film import THREE, places, storyboard
+        order = [k for k in range(100) if k not in THREE]
+        for at, card in zip((10, 50, 90), THREE):
+            order.insert(at, card)
+        assert places(order) == {6: ("7th", "11th"), 7: ("8th", "51st"), 8: ("9th", "91st")}
+        last = storyboard(25.5, 1.8, 100, places(order))[-1]
+        assert [tag.says for tag in last.tags] == ["7th is now 11th", "8th is now 51st", "9th is now 91st"]
+
+    def test_a_name_tag_stays_on_what_it_names(self):
+        """The comb slides and the cards move, so their tags must too."""
+        from dealer_film import Tag, tag_places
+        card = np.array([[5.0, 0, -100, 1, 0, 0, 0]])
+        tags = (Tag("gate", (1, 0, -3), 10, 20), Tag("comb", (72, 0, -90), 0, 0, "comb"), Tag("card", (0, 0, 33.5), 0, 0, 0))
+        at = [p["at"] for p in tag_places(tags, card, comb=30, lift=4)]
+        assert at == [[1, 0, -3], [42, 0, -86], [5, 0, -66.5]]
 
     def test_between_two_records_a_card_is_between_its_two_places(self):
         from dealer_film import pose_at
         cards = np.array([[[0, 0, 0, 1, 0, 0, 0]], [[10, 0, -4, -1, 0, 0, 0]]], dtype=float)     # -1: the same turn as +1
         q = pose_at(np.array([0.0, 1.0]), cards, 0.25)[0]
         assert q[:3] == pytest.approx([2.5, 0, -1]) and abs(q[3]) == pytest.approx(1)
+
+
+# ----------------------------------------- 14. the ring
+import ring as four                                                          # noqa: E402  (four feeders over one ring of slots)
+from ring import Ring, RingRig                                               # noqa: E402
+
+
+class TestTheRingMixes:
+    """On paper: every card lands in the slot below it."""
+    DECK = list(range(100))
+
+    @staticmethod
+    def many(passes, r=Ring(), n=400):
+        return [four.shuffle(TestTheRingMixes.DECK, r, random.Random(s), passes) for s in range(n)]
+
+    def test_nothing_is_lost(self):
+        assert sorted(four.shuffle(self.DECK, Ring(), random.Random(1))) == self.DECK
+
+    def test_every_feeder_reaches_every_slot(self):
+        """Four feeders each over its own comb would leave each quarter of the deck where it was."""
+        r = Ring()
+        piles = [[(j, i) for i in range(25)] for j in range(4)]
+        slots = four.deal(piles, r, 0, 0)
+        for quarter in range(4):
+            cards = [c for s in slots[quarter * 5:quarter * 5 + 5] for c in s]
+            assert all(sum(c[0] == j for c in cards) >= 4 for j in range(4))
+
+    def test_one_pass_parts_nearly_all_neighbours_but_follows_a_pattern(self):
+        orders = self.many(1)
+        assert np.mean([together(o) for o in orders]) < 0.01
+        assert np.mean([runs(o) for o in orders]) > 80                       # nearly back to front; a random order has about 50
+
+    def test_two_passes_look_like_chance(self):
+        orders = self.many(2)
+        assert np.mean([runs(o) for o in orders]) == pytest.approx(50.5, abs=1.0)
+        assert np.std([runs(o) for o in orders]) == pytest.approx(2.9, abs=0.6)
+        assert np.mean([together(o) for o in orders]) < 0.021                # random: 2 %
+
+    def test_why_the_steps_are_uneven(self):
+        """With even steps two passes still show the rule they follow."""
+        assert abs(np.mean([runs(o) for o in self.many(2, Ring(steps=(1,)))]) - 50.5) > 10
+
+    def test_no_slot_gets_more_cards_than_it_has_room_for(self):
+        r, fullest = Ring(), 0
+        for s in range(300):
+            rng = random.Random(s)
+            fullest = max(fullest, max(map(len, four.deal(four.cut(self.DECK, 4, rng), r, rng.randrange(20), rng.randrange(29)))))
+        assert fullest * 0.58 <= r.room(r.inner)                             # it is narrowest at the hub
+
+
+class TestTheRingsMotion:
+    def test_it_stands_still_while_the_cards_drop_in(self):
+        r = Ring()
+        for turn in range(2, 12):
+            at = [r.stands(turn + u) for u in np.linspace(r.starts + r.moving - 1, r.starts, 8)]
+            assert max(at) - min(at) < 1e-9 and at[0] == round(at[0])        # and with a slot right under each feeder
+
+    def test_then_moves_one_slot_or_two(self):
+        r = Ring()
+        steps = [round(r.stands(t + 1) - r.stands(t)) for t in range(2, 60)]
+        assert set(steps) == {1, 2} and steps[:29] == steps[29:58]           # the cam comes round after 29
+
+    def test_all_four_feeders_are_alike(self):
+        """Seen from any of them, down is the same way: the ring looks the same after a quarter turn."""
+        rig = RingRig()
+        for j in range(4):
+            P, F = rig.station(j)
+            assert F.T @ np.array([0, 0, -1]) == pytest.approx([-0.5, 0, -math.cos(math.radians(30))])
+            assert np.linalg.det(F) == pytest.approx(1)
+
+    def test_a_card_falls_into_the_middle_of_a_mouth(self):
+        rig = RingRig()
+        r = rig.r
+        P, F = rig.station(1)
+        nose = P + F @ np.array([0.3, 0, -r.drop])
+        x, _, z = rig.frame(math.pi / 2).T @ (nose - rig.foot(math.pi / 2))  # seen from the fin on the mouth's uphill side
+        assert x == pytest.approx(-(r.fin + r.mouth) / 2) and z == pytest.approx(r.foot)
+
+
+class TestTheRingInThePhysicsEngine:
+    """Short decks here; full decks are in the README."""
+
+    @pytest.mark.parametrize("seed", [0, 2])
+    def test_four_at_a_time_and_every_card_lands_in_a_slot(self, seed):
+        res = RingRig(n=24, seed=seed, lift=False).run()
+        assert res.clean and res.seconds < 2.5
+
+    def test_the_cards_land_where_the_paper_model_says(self):
+        """So its numbers for the mixing hold for the machine.  (A card that is caught one turn late lands elsewhere.)"""
+        res, rng = RingRig(n=24, seed=0, lift=False).run(), random.Random(0)
+        [rng.uniform(-1, 1) for _ in range(24)]                              # the same dice as in run(): thicknesses, cuts, cam
+        assert four.cut(list(range(24)), 4, rng, 0.5) == res.piles
+        paper = four.deal(res.piles, Ring(), 19, rng.randrange(29))          # the mouth beside fin 0 belongs to slot 19
+        assert [c for s in paper for c in s] == res.order
+
+
+class TestTheRingsFilm:
+    def test_its_full_speed_part_is_really_at_full_speed(self):
+        from ring_film import storyboard
+        shot = next(s for s in storyboard(7.6, 8.8) if "full speed" in s.says)
+        assert shot.stop - shot.start == shot.lasts == 7.6
+
+    def test_the_drawn_comb_is_the_simulated_one(self):
+        from ring_film import comb
+        rig = RingRig()
+        tri = np.array(comb(rig))
+        assert len(tri) == 20 * 2 * 12 * 3                                   # twenty fins and roofs, blocks of twelve triangles
+        assert tri[:, 2].min() > 0 and tri[:, 2].max() == pytest.approx(88 * math.cos(math.radians(30)), abs=0.5)
