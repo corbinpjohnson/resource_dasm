@@ -167,7 +167,7 @@ const cam=new THREE.PerspectiveCamera(20,W/H,10,9000);cam.up.set(0,0,1);
 scene.add(new THREE.HemisphereLight('#ffffff','#b9c0bb',2.1));
 const sun=new THREE.DirectionalLight('#ffffff',2.1);sun.position.set(260,-420,760);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.6;
 Object.assign(sun.shadow.camera,{left:-330,right:330,top:330,bottom:-330,near:50,far:1800});scene.add(sun);
-const table=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshStandardMaterial({color:'#dfe3df',roughness:1}));table.position.z=-26;table.receiveShadow=true;scene.add(table);
+const table=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshStandardMaterial({color:'#dfe3df',roughness:1}));table.position.z=S.table;table.receiveShadow=true;scene.add(table);
 const named={};
 for(const p of S.parts){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p.xyz,3));g.computeVertexNormals();
   for(const n of p.names){const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:p.color,roughness:.75,side:THREE.DoubleSide,transparent:p.glass}));
@@ -183,8 +183,28 @@ window.draw=f=>{
 </script>"""
 
 
-def film(three_js: str, run, out: str, workers: int = 4, only=None) -> int:
+def shoot(three_js: str, todo: list, made: list, thick, d, out: str, workers: int = 4, table: float = -26, sheet: bool = False) -> int:
+    """Draw the pictures in a browser and make a film of them, or with `sheet` one page of them.  Also used by row_film.py."""
     from animate import SHOOT
+    with tempfile.TemporaryDirectory() as tmp:
+        D = Path(tmp)
+        (D / "three.js").write_bytes(Path(three_js).read_bytes())
+        (D / "scene.js").write_text("const SCENE=" + json.dumps({"parts": made, "thick": [float(x) for x in thick], "card_y": d.card_y, "card_z": d.card_z, "table": table}))
+        (D / "page.html").write_text(PAGE)
+        (D / "shoot.js").write_text(SHOOT)
+        jobs = []
+        for w in range(workers):
+            (D / f"frames{w}.json").write_text(json.dumps(todo[w::workers]))
+            jobs.append(subprocess.Popen(["node", str(D / "shoot.js"), tmp, str(w)]))
+        if any([j.wait() for j in jobs]):
+            raise RuntimeError("the browser could not draw the film")
+        how = (["-vf", "scale=960:-1,tile=2x5", "-frames:v", "1"] if sheet else
+               ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "21", "-preset", "slow", "-movflags", "+faststart"])
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", str(D / "%05d.jpg"), *how, out], check=True)
+    return len(todo)
+
+
+def film(three_js: str, run, out: str, workers: int = 4, only=None) -> int:
     rig, todo, t = RingRig(), [], run["t"]
     ends = float(t[np.argmax(run["lift"] > 0) - 1])
     for i, f in enumerate(frames(storyboard(ends, float(t[-1])))):
@@ -201,22 +221,7 @@ def film(three_js: str, run, out: str, workers: int = 4, only=None) -> int:
     many = ("walls", "pick", "exit", "idler", "weight")
     made = [{"names": [f"{k}{j}" for j in range(4)] if k in many else [k], "color": c, "glass": g, "xyz": np.array(x).round(3).ravel().tolist()}
             for k, (x, c, g) in shapes(rig).items()]
-    with tempfile.TemporaryDirectory() as tmp:
-        D = Path(tmp)
-        (D / "three.js").write_bytes(Path(three_js).read_bytes())
-        (D / "scene.js").write_text("const SCENE=" + json.dumps({"parts": made, "thick": [float(x) for x in run["thick"]], "card_y": rig.r.d.card_y, "card_z": rig.r.d.card_z}))
-        (D / "page.html").write_text(PAGE)
-        (D / "shoot.js").write_text(SHOOT)
-        jobs = []
-        for w in range(workers):
-            (D / f"frames{w}.json").write_text(json.dumps(todo[w::workers]))
-            jobs.append(subprocess.Popen(["node", str(D / "shoot.js"), tmp, str(w)]))
-        if any([j.wait() for j in jobs]):
-            raise RuntimeError("the browser could not draw the film")
-        how = (["-vf", "scale=960:-1,tile=2x5", "-frames:v", "1"] if only is not None else
-               ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "21", "-preset", "slow", "-movflags", "+faststart"])
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", str(D / "%05d.jpg"), *how, out], check=True)
-    return len(todo)
+    return shoot(three_js, todo, made, run["thick"], rig.r.d, out, workers, sheet=only is not None)
 
 
 if __name__ == "__main__":

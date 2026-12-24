@@ -212,7 +212,7 @@ class Rig:
         return (f'<geom type="box" pos="{(x0+x1)/2*MM} {(y0+y1)/2*MM} {(z0+z1)/2*MM}" '
                 f'size="{abs(x1-x0)/2*MM} {abs(y1-y0)/2*MM} {abs(z1-z0)/2*MM}" {more}/>')
 
-    def feeder(self, tag: str = "", weight_y: float = 40) -> tuple:
+    def feeder(self, tag: str = "", weight_y: float = 40, weight_x: float = 8) -> tuple:
         """The hopper, gate, rollers and weight: (list of what stands still, what moves).  tag: ends the names of what moves."""
         d, hy, box = self.d, self.d.card_y / 2 + 1, self._box
 
@@ -236,7 +236,7 @@ class Rig:
 <body name="idler{tag}" pos="{(d.idler_r+0.3)*MM} 0 {ez*MM}"><joint name="press{tag}" type="slide" axis="1 0 0" stiffness="{self.nip/0.004}" springref="-0.004" limited="true" range="0 0.004" damping="2"/>
  <joint name="spin{tag}" type="hinge" axis="0 1 0" damping="1e-6"/>{drum(d.idler_r, more='friction="0.4 0.001 0.0001" priority="1" mass="0.01"')}</body>'''
         moving = f'''<body name="pick{tag}" pos="{-d.pick_r*MM} 0 {d.pick_z*MM}"><joint name="pick{tag}" type="hinge" axis="0 1 0"/>{''.join(rods)}</body>{exits}
-<body name="weight{tag}"><joint name="weight{tag}" type="slide" axis="1 0 0"/>{box(0, 8, -weight_y, weight_y, d.push_from, d.push_to, f'mass="{self.weight}"')}</body>'''
+<body name="weight{tag}"><joint name="weight{tag}" type="slide" axis="1 0 0"/>{box(0, weight_x, -weight_y, weight_y, d.push_from, d.push_to, f'mass="{self.weight}"')}</body>'''
         return fixed, moving
 
     def world(self, gravity: str, inside: str, assets: str = "") -> str:

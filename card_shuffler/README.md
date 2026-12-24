@@ -564,6 +564,60 @@ What the simulation taught:
     python ring.py 100 0 run.npz                    # one full deck, about two minutes
     pytest test_shuffler.py -k "TestTheRing"        # twenty seconds
 
+## The row: one deck in, one deck out
+
+[Film: row.mp4](row.mp4)
+
+The ring wants four piles and leaves the cards standing in a circle. The row keeps its four feeders,
+but in a straight line over one straight comb, 17 slots long:
+
+1. **Drop the whole deck in.** It lands in a box that slides along the row. The box's floor is a plate
+   that is drawn out from under the deck in eight steps, one at each stop, so an eighth of the deck
+   falls into a hopper each time, in the order 4 3 1 2 2 4 3 1. (5.5 s)
+2. **Crank.** Four cards a turn. The comb stands still while they land, then moves a step or two. (7 to 10 s)
+3. **Pull out the tray and lift out the comb.** The tray leans 30 degrees, so the cards slide together by
+   themselves: in the filmed run from a 289 mm row to a 79 mm stack in under a second, still in order.
+   Push in the end wall and lift out one squared deck. (2 s, without the handling)
+
+**Status: a simulated concept.** What moves the slide, the plate, the comb and the rollers from one crank
+is not designed, nor are frame and bearings. As drawn it is about 48 cm long, 49 cm high and 11 cm deep.
+
+| 100 cards | Neighbours together | Runs | Likeliest follower guessed | Chance to move from any tenth of the deck to any other |
+|---|---|---|---|---|
+| one pass | 0.2% | 51.1 +- 2.6 | 11% | 0 to 41% |
+| **two passes** | 2.5% | 50.2 +- 2.7 | 2.5% | 5 to 17% |
+| three passes | 2.1% | 50.7 +- 2.9 | 1.5% | 8 to 12% |
+| a random order | 2.0% | 50.5 +- 2.9 | 1.3% | 10% |
+
+(6000 shuffles each, on paper. In the physics engine every card landed in the slot the paper model gives
+for the turn it left its feeder; now and then a roller slips and a card goes a turn late.)
+
+Whole cycles in the physics engine, from the dropped deck to the squared one:
+
+| | Decks clean | Cards in the deck at the end |
+|---|---|---|
+| 100 cards, normal sleeves | 7 of 9 | 894 of 900 |
+| 100 cards, thick sleeves 0.63 mm / worn rubber / very grippy sleeves | 3 of 3 | 300 of 300 |
+| 100 cards, the slide a third harder on the gas (`pull=4`, saves 0.4 s) | 0 of 2 | 197 of 200 |
+| 60 cards, normal sleeves | 0 of 1 | 58 of 60 |
+| **40 cards that bend, curled 1 mm** | 0 of 1 | **28 of 40** |
+
+Curled cards are the open problem: the slide was designed on stiff ones.
+
+What the simulation taught, in the order it went wrong:
+
+- **Blades cannot part a deck.** Cards came to stand on their edges and held up everything above.
+- **Nor can trapdoors.** A card that stood across two of them hung on the hinge of the open one.
+- **A plate with one edge can**, if it uncovers the deck from its uphill side, where nothing presses on the cards,
+  and if it stops dead. A card let go 0.04 s late is pinned by the ones that have landed.
+- **Before the box travels the plate must go 2 mm back under the deck**, or the card on its very edge slips off on the way.
+- **The gates must be shut while the hoppers fill.** Two cards that arrive together wedge in an open one.
+- **No lips.** One of 0.02 mm on the hopper floor held back the whole packet, and the rollers slipped.
+- **A straight row does not mix from end to end.** The scrambled order of the slide does that.
+
+    python row.py 100 4 run.npz                                  # one whole cycle, about four minutes
+    pytest test_shuffler.py -k "TestTheRow or TestTheSlide"      # two minutes
+
 ## Size and printing
 
 Assembled: 361 wide x 158 deep x 369 tall mm (277 without the hopper). Needs a

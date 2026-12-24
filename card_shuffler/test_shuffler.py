@@ -17,6 +17,7 @@ Read top to bottom, these follow a deck through the machine:
    12. three ideas for a faster shuttle
    13. the comb dealer: drop the deck in, turn a crank, lift out one shuffled deck
    14. the ring: four feeders at once over a turning ring of slots
+   15. the row: one deck in and one deck out, with four feeders at once
 
 Run with:  pytest test_shuffler.py                   (about an hour on 4 cores)
            pytest test_shuffler.py -k "not Physics and not Limits"   (15 seconds: geometry and statistics only)
@@ -1965,3 +1966,116 @@ class TestTheRingsFilm:
         tri = np.array(comb(rig))
         assert len(tri) == 20 * 2 * 12 * 3                                   # twenty fins and roofs, blocks of twelve triangles
         assert tri[:, 2].min() > 0 and tri[:, 2].max() == pytest.approx(88 * math.cos(math.radians(30)), abs=0.5)
+
+
+# ----------------------------------------- 15. the row
+import row as line                                                           # noqa: E402  (one deck in, one deck out)
+from row import Row, RowRig                                                  # noqa: E402
+
+
+class TestTheRowMixes:
+    """On paper: every packet lands in its hopper and every card in the slot below it."""
+    DECK = list(range(100))
+
+    @staticmethod
+    def many(passes, r=Row(), n=400):
+        return [line.shuffle(TestTheRowMixes.DECK, r, random.Random(s), passes) for s in range(n)]
+
+    def test_nothing_is_lost(self):
+        assert sorted(line.shuffle(self.DECK, Row(), random.Random(1))) == self.DECK
+
+    def test_the_slide_deals_the_deck_out_by_eighths_not_by_quarters(self):
+        piles = line.split(self.DECK, Row(), random.Random(0))
+        assert sorted(c for p in piles for c in p) == self.DECK
+        for p in piles:                                                      # two packets from different parts of the deck, the first one in front
+            assert sum(b != a + 1 for a, b in zip(p, p[1:])) == 1
+
+    def test_why_the_slide_scrambles_them(self):
+        """Loaded straight on, the top of the deck stays near the top: a row does not mix from end to end by itself."""
+        def follows(r): return np.mean([np.corrcoef(o, self.DECK)[0, 1] for o in self.many(2, r, 200)])
+        assert follows(Row(order=(3, 3, 2, 2, 1, 1, 0, 0))) > 0.4
+        assert abs(follows(Row())) < 0.05
+
+    def test_two_passes_look_much_like_chance(self):
+        orders = self.many(2)
+        assert np.mean([runs(o) for o in orders]) == pytest.approx(50.5, abs=1.0)
+        assert np.mean([together(o) for o in orders]) < 0.035                # random: 2 %
+
+    def test_the_comb_never_stands_twice_in_the_same_place(self):
+        w = Row().walk()
+        assert all(1 <= abs(a - b) <= 2 for a, b in zip(w, w[1:] + w[:1])) and set(w) == set(range(8))
+
+
+class TestTheSlide:
+    def test_it_stops_once_for_each_packet_the_uphill_one_first(self):
+        assert [k for _, k in Row().stops] == [7, 6, 5, 4, 3, 2, 1, 0]
+
+    def test_each_packet_hangs_over_its_own_hopper(self):
+        r, seen = Row(), set()
+        for (x, k), h in zip(r.stops, r.order):
+            in_front = x + k * r.packet - h * r.apart                        # of the packet, from its hopper's gate
+            assert in_front == pytest.approx(r.second if h in seen else r.enter)
+            assert in_front + r.packet < r.parked                            # and clear of the weight that waits there
+            seen.add(h)
+
+    def test_it_waits_longer_before_going_back_uphill(self):
+        """There the plate sweeps over the hopper it has just filled."""
+        rig = RowRig()
+        plan, opens, _, _ = rig.slide_plan()
+        stands = [(b[0] - a[0], a[1], c[1]) for a, b, c in zip(plan[::2], plan[1::2], plan[2::2])]
+        assert all(t == pytest.approx(rig.r.calm + (rig.r.clear if to > x else rig.r.dwell)) for t, x, to in stands)
+
+    def test_the_gentlest_push_that_tips_the_deck_is_never_reached(self):
+        assert Row().pull < 9.81 * math.sin(math.radians(Row().d.lean))
+
+
+@pytest.fixture(scope="module")
+def one_deck():
+    """40 cards through the whole machine: drop, slide, deal, lift the comb, squeeze."""
+    return RowRig(n=40, seed=2, watch_every=0.02).run()
+
+
+class TestTheRowInThePhysicsEngine:
+    """A short deck; full decks are in the README."""
+
+    def test_one_deck_goes_in_and_splits_itself(self, one_deck):
+        assert one_deck.split and [len(p) > 0 for p in one_deck.piles].count(True) == 3      # 40 cards make three packets
+
+    def test_every_card_lands_in_a_slot(self, one_deck):
+        assert one_deck.clean
+
+    def test_with_the_comb_out_the_cards_slide_together_by_themselves(self, one_deck):
+        """The tray leans, so the end wall has only the last bit to do."""
+        lift, wall, comb = (np.array([rec[i] for rec in one_deck.record]) for i in (6, 7, 5))
+        before, after = np.argmax(lift > 0) - 1, np.argmax(wall - comb < -0.01) - 1
+        wide = [np.ptp(one_deck.record[i][8][:, 0]) for i in (before, after)]
+        assert wide[0] > 150 and wide[1] < 60
+
+    def test_one_squared_deck_comes_out(self, one_deck):
+        assert one_deck.squared and one_deck.final[1] == pytest.approx(39 * 0.58, abs=1.5)
+
+    def test_each_card_lands_where_the_paper_model_says(self, one_deck):
+        """Now and then a roller slips and lets a card go a turn late.  It still lands in the slot that stands below it then."""
+        res, w = one_deck, Row().walk()
+        for j, pile in enumerate(res.piles):
+            for k in pile:
+                turn = round(res.out[k] - 0.8)
+                assert res.slot[k] == w[(res.start + turn) % len(w)] + Row().gap * j
+
+
+class TestTheRowsFilm:
+    def test_its_full_speed_part_is_really_at_full_speed(self):
+        from row_film import storyboard
+        shot = next(s for s in storyboard(6.0, 13.3, 14.2, 15.4) if "full speed" in s.says)
+        assert shot.stop - shot.start == pytest.approx(shot.lasts) and shot.lasts == pytest.approx(7.3)
+
+    def test_the_drawn_comb_has_the_simulated_slots(self):
+        from row_film import shapes
+        r, tri = Row(), np.array(shapes()["comb"][0])
+        assert np.ptp(tri[:, 0]) == pytest.approx(r.slots * r.d.pitch + r.d.fin, abs=0.1)
+        assert tri[:, 2].max() == pytest.approx(r.d.comb_top)
+
+    def test_leaning_it_makes_gravity_point_down(self):
+        from row_film import upright
+        a = math.radians(30)
+        assert upright(30) @ np.array([-math.sin(a), 0, -math.cos(a)]) == pytest.approx([0, 0, -1])
