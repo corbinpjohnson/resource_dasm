@@ -212,18 +212,28 @@ class Rig:
         return (f'<geom type="box" pos="{(x0+x1)/2*MM} {(y0+y1)/2*MM} {(z0+z1)/2*MM}" '
                 f'size="{abs(x1-x0)/2*MM} {abs(y1-y0)/2*MM} {abs(z1-z0)/2*MM}" {more}/>')
 
-    def feeder(self, tag: str = "", weight_y: float = 40, weight_x: float = 8) -> tuple:
-        """The hopper, gate, rollers and weight: (list of what stands still, what moves).  tag: ends the names of what moves."""
+    def feeder(self, tag: str = "", weight_y: float = 40, weight_x: float = 8, ribs: bool = False, slick: float = 0) -> tuple:
+        """The hopper, gate, rollers and weight: (list of what stands still, what moves).
+
+        tag: ends the names of what moves.  ribs: beside the roller the wall goes on down.  Without them the feet of cards that
+        are dropped in slide into the hollow of a roller turned away, and hold up all the others.  slick: friction of tape on the
+        wall in front of the deck.  On bare print the first card hangs back when a deck is dropped in: the wall holds it better than the next card does."""
         d, hy, box = self.d, self.d.card_y / 2 + 1, self._box
+        tape = f'friction="{slick} 0.001 0.0001" priority="1"' if slick else ""
 
         def drum(r, half=30, more=""):
             return f'<geom type="cylinder" size="{r*MM} {half*MM}" euler="{math.pi/2} 0 0" {more}/>'
         top, ez = d.card_z + 6, d.exit_z
         fixed = [box(d.gate, self.n * self.card_t + 30, -hy, hy, -6, 0), box(d.gate, d.gate + 2, -hy, hy, d.guide_to, 0),
-                 box(-d.proud - 1.7, -d.proud, -hy, hy, d.pick_z + (8 if d.proud < 1 else 9.5), top),
+                 box(-d.proud - 1.7, -d.proud, -hy, hy, d.pick_z + (8 if d.proud < 1 else 9.5), top, tape),
                  box(-2, -0.3, -hy, hy, ez - d.throat, ez - 5), box(1.6, 3.4, -hy, hy, ez - d.lip, ez - 5)]
         if d.pick_z > 8:
             fixed.append(box(-1.6, -0.3, -hy, hy, d.guide_to, d.pick_z - 9))
+        if ribs:
+            (x0, z0), (x1, z1) = (-0.3, d.pick_z - 9), (-d.proud, d.pick_z + 8)
+            l, lean = math.dist((x0, z0), (x1, z1)), math.atan2(x1 - x0, z1 - z0)
+            fixed += [f'<geom type="box" pos="{((x0+x1)/2-0.6)*MM} {s*(32+hy)/2*MM} {(z0+z1)/2*MM}" size="{0.6*MM} {(hy-32)/2*MM} {l/2*MM}" euler="0 {lean} 0" {tape}/>'
+                      for s in (-1, 1)]
         # the pick roller: a drum cut away except for an arc, here a row of thin rods round that arc
         rods, r0 = [], 2.5
         for i in range(15):

@@ -564,6 +564,65 @@ What the simulation taught:
     python ring.py 100 0 run.npz                    # one full deck, about two minutes
     pytest test_shuffler.py -k "TestTheRing"        # twenty seconds
 
+## The car: roll it over the slots, lift the top off
+
+[Film: car.mp4](car.mp4)
+
+The row works, but it takes a while to see how. This one has three parts, and each does what it looks like:
+
+1. **Drop the whole deck into the car.** It is a box on wheels, and it can stand anywhere on its rails.
+2. **Roll it to and fro.** The wheels turn the rollers of the feeder, so the car puts one card into every slot
+   it passes, both ways. Turn round wherever you like. That is the dice.
+3. **Lift the top off,** slots, car and all. The cards stay in the tray, and as it leans 30 degrees they slide
+   together into one deck.
+
+**Status: a simulated concept.** Not designed yet: the gears and the two one-way clutches between wheels and rollers,
+and a ratchet (like that of a crimping tool) that lets the car turn round only between two slots. As drawn it is about
+403 mm long, 114 mm deep and 359 mm high, with the car at the far end. The tray is 252 mm long and fits a 256 mm printer; the rails are longer and need a joint.
+
+| 100 cards | Neighbours together | Runs | Likeliest follower guessed | Chance to move from any tenth of the deck to any other |
+|---|---|---|---|---|
+| one pass | 14% | 42.1 +- 1.4 | 16% | 4 to 17% |
+| **two passes** | 4.7% | 48.6 +- 2.1 | 3.4% | 9 to 11% |
+| three passes | 2.3% | 50.1 +- 2.9 | 1.8% | 9 to 11% |
+| a random order | 2.0% | 50.5 +- 2.9 | 1.5% | 10% |
+
+(3000 shuffles each, on paper, for a hand that starts and turns round up to three slots from the ends, at random.
+**The machine has no dice of its own:** whoever always rolls from end to end gets the same order every time.)
+
+In the simulation rolling took 14 to 15 s at an easy 0.2 m/s and 11 s at 0.3 m/s, for each pass. Dropping the deck in and lifting the top off come on top.
+
+| Simulated with the final dimensions | Dealt one at a time | One deck at the end, none turned over |
+|---|---|---|
+| 8 decks of 100, normal sleeves | 800 of 800 | 8 of 8 |
+| 4 decks of 100: thick (0.63 mm), thin (0.52 mm) and grippy sleeves, worn rollers | 400 of 400 | 4 of 4 |
+| 1 deck of 100 at 0.3 m/s, 1 deck of 60 | 160 of 160 | 2 of 2 |
+| 4 times 24 bending cards over slots that already hold 14, all bowed 2 mm towards the roller, or all 1 mm away from it, or 1 mm in mixed directions | 96 of 96 | 4 of 4 |
+| the same, curled 2 mm in mixed directions | **23 of 48** | **0 of 2** |
+
+Three of the 1360 cards in the first three rows slipped into another slot than planned. That does no harm, the order is random anyway.
+
+What it does not like: strongly curled cards in mixed directions (last row: one deck did not feed at all), and a whole deck bowed
+2 mm away from the roller. Load such a deck the other way round. And it has only been simulated, never printed.
+
+What the simulation taught, in the order it went wrong:
+
+- **Cards must not fall freely from something that moves.** The first version was a box with a ledge: slide it over the slots and
+  the cards drop off one by one, with no rollers at all. Now and then a card came down on a fin, tripped and somersaulted. A wide slot at the
+  low end caught those, so nothing jammed, but 41 of 240 cards lay face up in the deck.
+- **Nor may they be held from both sides.** A chute from the box down to the slots cut the cards off like scissors.
+- **So the wheels turn the rollers.** Then a card can only come out over the mouth of a slot, and the rollers hold it until its
+  foot is well inside. It does not matter how fast you roll.
+- **A rubber band, not a weight,** has to press the deck on the roller. At 8 cards a second a weight is kicked away.
+- **Tape on the wall in front of the deck.** The bare wall held on to the first card of a deck that was dropped in.
+- **A gate of 0.6 mm, not 0.8.** The second card stood on an edge a tenth of a millimetre deep, and quick rolling shook it off.
+  This also cured cards curled by 1 mm, which had beaten the row.
+- **Test with full slots.** Short decks never failed. Two of eight full decks did, near the end, because the middle
+  slots hold 14 cards or more by then. `CarRig(filled=14)` starts with full slots and shows it in seconds.
+
+    python car.py 100 4 run.npz                          # one whole cycle, about four minutes
+    pytest test_shuffler.py -k "TheCar"                  # about four minutes
+
 ## The row: one deck in, one deck out
 
 [Film: row.mp4](row.mp4)

@@ -18,6 +18,7 @@ Read top to bottom, these follow a deck through the machine:
    13. the comb dealer: drop the deck in, turn a crank, lift out one shuffled deck
    14. the ring: four feeders at once over a turning ring of slots
    15. the row: one deck in and one deck out, with four feeders at once
+   16. the car: roll it over the slots, lift the top off, take one deck
 
 Run with:  pytest test_shuffler.py                   (about an hour on 4 cores)
            pytest test_shuffler.py -k "not Physics and not Limits"   (15 seconds: geometry and statistics only)
@@ -2079,3 +2080,154 @@ class TestTheRowsFilm:
         from row_film import upright
         a = math.radians(30)
         assert upright(30) @ np.array([-math.sin(a), 0, -math.cos(a)]) == pytest.approx([0, 0, -1])
+
+
+# ------------------------------------------------------- 16. the car
+from car import Car, CarRig                       # noqa: E402
+from car import Hand as CarHand                   # noqa: E402
+from car import roll as roll_car                  # noqa: E402
+from car import shuffle as car_shuffle            # noqa: E402
+from car import slots_of                          # noqa: E402
+
+
+class TestTheCarOnPaper:
+    """Roll it over the slots: one card for every slot it passes, on the way there and on the way back."""
+    DECK = list(range(100))
+
+    def test_it_puts_one_card_into_every_slot_it_passes_both_ways(self):
+        assert slots_of(7, [0, 4, 1]) == [0, 1, 2, 3, 3, 2, 1]
+
+    def test_a_hand_rolls_until_every_card_is_dealt(self):
+        for s in range(50):
+            fins = CarHand().turns(100, 10, random.Random(s))
+            assert len(slots_of(100, fins)) == 100 and all(0 <= f <= 10 for f in fins)
+
+    def test_the_wheels_count_slots_whichever_way_they_roll(self):
+        g = Car()
+        x, turned = roll_car(g, CarHand(), [2, 9, 1], 0.001)
+        assert x[0] == pytest.approx((2 - g.home) * g.pitch, abs=0.1) and x[-1] == pytest.approx(g.pitch)
+        assert turned[-1] == pytest.approx(7 + 8)
+        assert turned[np.argmax(x)] == pytest.approx(7, abs=0.01)                # it turns round between two cards
+
+    def test_a_hundred_cards_take_thirteen_seconds(self):
+        x, _ = roll_car(Car(), CarHand(), CarHand().turns(100, 10, random.Random(0)), 0.001)
+        assert 12 < len(x) / 1000 < 14.5
+
+    def test_no_card_is_lost(self):
+        assert sorted(car_shuffle(self.DECK, Car(), random.Random(1), 3)) == self.DECK
+
+    def test_rolling_from_end_to_end_every_time_is_no_shuffle(self):
+        """The machine has no dice of its own.  They are where you start and turn round."""
+        exact = CarHand(near=0)
+        assert car_shuffle(self.DECK, Car(), random.Random(1), 1, exact) == car_shuffle(self.DECK, Car(), random.Random(2), 1, exact)
+
+    def test_two_passes_come_close_to_chance(self):
+        decks = [car_shuffle(self.DECK, Car(), random.Random(s), 2) for s in range(1500)]
+        assert np.mean([together(d) for d in decks]) < 0.07                # chance: 0.02
+        tenth = np.zeros((10, 10))
+        for d in decks:
+            np.add.at(tenth, (np.array(d) // 10, np.arange(100) // 10), 1 / 1500 / 10)
+        assert 0.08 < tenth.min() and tenth.max() < 0.12                          # from any tenth of the deck to any other: chance is 0.10
+
+    def test_no_slot_gets_more_than_twenty_cards(self):
+        decks = [slots_of(100, CarHand().turns(100, 10, random.Random(s))) for s in range(1000)]
+        assert max(d.count(i) for d in decks for i in range(10)) <= 20
+
+    def test_slots_and_tray_fit_a_256_mm_printer(self):
+        assert Car().width + 12 < 256
+
+
+@pytest.fixture(scope="module")
+def rolled():
+    return CarRig(n=30, seed=4).run()
+
+
+class TestTheCarInThePhysicsEngine:
+    """The deck is dropped in, the car rolls, the top comes off."""
+    def test_every_card_comes_out_singly_and_stands_in_a_slot(self, rolled):
+        assert rolled.clean
+
+    def test_each_card_lands_in_the_slot_the_paper_model_says(self, rolled):
+        assert rolled.slot == rolled.plan
+
+    def test_with_the_top_off_they_slide_together_into_one_deck(self, rolled):
+        assert rolled.one_deck
+        order, aside, along, turned = rolled.final
+        assert order == rolled.order
+
+    def test_no_card_is_turned_over(self, rolled):
+        assert rolled.final[3] < 45                                                # degrees, the most any card differs from the rest
+
+    @pytest.mark.parametrize("speed", [0.1, 0.3])
+    def test_it_does_not_matter_how_fast_you_roll(self, speed):
+        """5 or 15 cards a second: wheels and rollers are one gear train."""
+        res = CarRig(n=20, seed=1, hand=CarHand(speed=speed), upto="slots").run()
+        assert res.clean and res.slot == res.plan
+
+    def test_a_slot_can_hold_twenty_one_cards(self):
+        """`filled` starts with that many in every slot: the end of a long deck, without the wait."""
+        res = CarRig(n=20, seed=1, filled=21, upto="slots").run()
+        assert res.clean and res.slot == res.plan
+
+    @pytest.mark.parametrize("home", [0.0, 0.8])
+    def test_it_can_be_loaded_wherever_it_stands(self, home):
+        assert CarRig(n=20, seed=1, g=Car(home=home), upto="slots").run().clean
+
+    @pytest.mark.parametrize("off", [-2, 2])
+    def test_gears_and_ratchet_may_have_two_millimetres_of_play(self, off):
+        assert CarRig(n=20, seed=1, g=Car(ahead=Car().ahead + off), filled=14, upto="slots").run().clean
+
+    @pytest.mark.parametrize("sleeves", [dict(card_t=0.52), dict(card_t=0.63), dict(mu=0.35), dict(rubber=0.6)],
+                             ids=["thin", "thick", "grippy", "worn rollers"])
+    def test_other_sleeves(self, sleeves):
+        assert CarRig(n=20, seed=2, feeder=sleeves, upto="slots").run().clean
+
+    def test_cards_curled_by_a_millimetre_either_way(self):
+        assert CarRig(n=16, seed=3, feeder=dict(strips=5, curl=1, curl_mixed=True), upto="slots").run().clean
+
+
+class TestWhatTheCarTaught:
+    """Each of these was wrong once."""
+    @staticmethod
+    def clean(**how):
+        return CarRig(**{"n": 16, "seed": 1, "upto": "slots", **how}).run().clean
+
+    def test_the_same_deck_goes_through_as_designed(self):
+        assert self.clean()
+
+    def test_without_tape_the_first_card_clings_to_the_wall_and_blocks_the_rest(self):
+        assert not self.clean(g=Car(slick=0.30))
+
+    def test_a_card_let_go_over_a_fin_is_lost(self):
+        assert not self.clean(g=Car(ahead=12.0))
+
+    def test_narrower_slots_were_too_full_at_the_end_of_a_long_deck(self):
+        """Short decks went through them.  Of eight decks of a hundred, two stuck, at the 75th and the 88th card."""
+        narrow = Car(pitch=20, mouth=15, ahead=0)
+        assert self.clean(g=narrow, n=20) and not self.clean(g=narrow, n=20, filled=14)
+        assert self.clean(n=20, filled=14)                                         # as designed
+
+    def test_a_wide_gate_lets_two_cards_in_at_once(self):
+        """At 0.8 mm the second card stands on an edge a tenth of a millimetre deep, and quick rolling shakes it off."""
+        fast = dict(n=24, seed=3, hand=CarHand(speed=0.3))
+        assert not self.clean(g=Car(gate=0.8), **fast)
+        assert self.clean(**fast)
+
+
+class TestTheCarsFilm:
+    def test_its_full_speed_part_is_really_at_full_speed(self):
+        from car_film import storyboard
+        shot = next(s for s in storyboard(0.5, 12.3, 14.4) if "full speed" in s.says)
+        assert shot.stop - shot.start == pytest.approx(shot.lasts) and "12 seconds" in shot.says
+
+    def test_the_drawn_slots_are_the_simulated_ones(self):
+        from car_film import shapes
+        g, tri = Car(), np.array(shapes()["tray"][0])
+        assert np.ptp(tri[:, 0]) == pytest.approx(g.width + 12)
+        assert tri[:, 2].min() == pytest.approx(g.floor - 3)
+
+    def test_its_wheels_roll_without_slipping(self):
+        from car_film import WHEEL, placed
+        now = dict(turned=0, weight=0, top=0)
+        turn = lambda x: math.atan2(placed(Car(), {**now, "car": x}, 0)["wheel0"][1][0, 2], placed(Car(), {**now, "car": x}, 0)["wheel0"][1][0, 0])
+        assert (turn(5.0) - turn(0.0)) * WHEEL == pytest.approx(5.0)

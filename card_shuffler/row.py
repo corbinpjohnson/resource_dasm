@@ -173,12 +173,7 @@ class RowRig:
         left, right = -r.places * d.pitch - 30, r.slots * d.pitch + 60
         inside += [box(left, right, s * hy, s * (hy + 3), d.tray_floor - 5, zb - r.over + 1) for s in (-1, 1)]
         for j in range(r.feeders):
-            fixed, moving = a.feeder(str(j), weight_x=5)
-            # beside the roller the wall goes on down: into the hollow of a roller turned away the cards' feet would slide
-            (x0, z0), (x1, z1) = (-0.3, d.pick_z - 9), (-d.proud, d.pick_z + 8)
-            l, lean = math.dist((x0, z0), (x1, z1)), math.atan2(x1 - x0, z1 - z0)
-            fixed += [f'<geom type="box" pos="{((x0+x1)/2-0.6)*MM} {s*(32+hy)/2*MM} {(z0+z1)/2*MM}" size="{0.6*MM} {(hy-32)/2*MM} {l/2*MM}" euler="0 {lean} 0"/>'
-                      for s in (-1, 1)]
+            fixed, moving = a.feeder(str(j), weight_x=5, ribs=True)
             inside.append(f'<body pos="{j*r.apart*MM} 0 0">{"".join(fixed)}{moving}</body>')
         top = zb + d.card_z + 40                                         # the slide: a box without a floor, and the plate below it
         slick = f'friction="{r.slick} 0.001 0.0001" priority="1"'
