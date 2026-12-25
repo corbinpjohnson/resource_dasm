@@ -130,11 +130,12 @@ def times(run) -> tuple:
     return float(t[moving[0]]), float(t[moving[-1] + 1]), float(t[-1])
 
 
-def film(three_js: str, run, out: str, workers: int = 4, only=None) -> int:
-    g, t, todo = Car(), run["t"], []
+def film(three_js: str, run, out: str, workers: int = 4, only=None, g=Car(), shapes=shapes, placed=placed, shots=None) -> int:
+    """Also used by car2_film.py, with its own shapes and shots."""
+    t, todo = run["t"], []
     U, half = upright(g.lean), math.radians(-g.lean) / 2
     uw, uy = math.cos(half), math.sin(half)
-    for i, f in enumerate(frames(storyboard(*times(run)))):
+    for i, f in enumerate(frames(shots or storyboard(*times(run)))):
         if only is not None and i not in only:
             continue
         q = pose_at(t, run["cards"], f["t"])
@@ -145,7 +146,7 @@ def film(three_js: str, run, out: str, workers: int = 4, only=None) -> int:
         parts = {k: at(U @ np.array(move, float), U if turn is None else U @ turn) for k, (move, turn) in placed(g, now, f["away"]).items()}
         look = np.array(f["look"]) + [f["rides"] * now["car"], 0, 0]
         todo.append({**f, "look": (U @ look).round(2).tolist(), "n": len(todo), "cards": q.round(3).tolist(), "parts": parts})
-    made = [{"names": ["wheel0", "wheel1"] if k == "wheel" else [k], "color": c, "glass": s, "xyz": np.array(x).round(3).ravel().tolist()}
+    made = [{"names": [name for name in parts if name.rstrip("01") == k], "color": c, "glass": s, "xyz": np.array(x).round(3).ravel().tolist()}
             for k, (x, c, s) in shapes(g, len(run["thick"])).items()]
     a = math.radians(g.lean)
     return shoot(three_js, todo, made, run["thick"], g.d, out, workers, table=-34 * math.sin(a) + (g.floor - 12) * math.cos(a), sheet=only is not None)

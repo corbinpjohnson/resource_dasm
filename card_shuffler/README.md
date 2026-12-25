@@ -564,6 +564,82 @@ What the simulation taught:
     python ring.py 100 0 run.npz                    # one full deck, about two minutes
     pytest test_shuffler.py -k "TestTheRing"        # twenty seconds
 
+## The car, version 2: five moving parts
+
+[Film: car2.mp4](car2.mp4)
+
+Used just like version 1 below: drop the deck in, push the car to and fro, lift the top off, take one deck.
+
+| | Version 1 | Version 2 |
+|---|---|---|
+| Moving parts | car, 2 wheel axles, 3 rollers, plate, 2 one-way clutches, ratchet: **10** | car, 1 roller, 2 pinions, plate: **5** |
+| Gears between wheels and rollers | several, never designed | none |
+| Turning round | only between two slots | anywhere, even in the middle of a card |
+| Before the next deck | hold the plate back | push the car to its parking place, and it is open |
+
+(Both also have a rubber band.)
+
+1. **The car** has no wheels. It slides on two rails.
+2. **One big roller,** cut away over more than half of its round, pushes a card all the way into its slot. Version 1 needed two more rollers for that.
+3. **Two pinions** sit loosely on the ends of the roller's shaft. One runs on top of a rack, the other along the underside of one. So whichever
+   way the car goes, one of them turns forwards. A springy tongue in each catches in the only notch of the shaft and pushes the roller
+   on, never back. A pinion makes one turn for each slot, so the roller always starts on a card at the same place over a slot. It cannot get out of step.
+4. **The plate** behind the deck is pulled by the rubber band. At the parking place a fixed post holds it back, and the car is open for the next deck.
+
+And a finger, a springy part of the car's wall, rests on a cam on the roller's shaft. It holds the roller still between two pushes, and snaps it on over the last few
+millimetres of a card, like a light switch, so that a card is always thrown clear.
+
+**Status: a simulated concept, not ready to print.** As drawn it is 405 mm long, 132 mm deep and 365 mm high with the car at the far end.
+The tray is 252 mm long and fits a 256 mm printer.
+The rails are 421 mm long and need a joint. The shapes in the film have the simulated sizes, and a test checks that no moving part runs into another one.
+Not designed yet: the tongues, the finger, the catch that holds the parked car, bearings and snap fits. The teeth are small (3 mm apart, on a 3 mm shaft).
+By a rough estimate the hand has to push with about 10 N uphill, which they should stand.
+
+| 100 cards | Neighbours together | Runs | Likeliest follower guessed | Chance to move from any tenth of the deck to any other |
+|---|---|---|---|---|
+| one pass, and cut | 8.2% | 45.0 +- 1.3 | 9.9% | 8 to 12% |
+| **two passes,** the deck turned round between them, **and cut** | 2.7% | 51.4 +- 2.1 | 2.2% | 9 to 11% |
+| three passes, turned round between them | 2.0% | 50.3 +- 2.9 | 1.5% | 9 to 11% |
+| a random order | 2.0% | 50.5 +- 2.9 | 1.5% | 10% |
+
+(3000 shuffles each, on paper, for a hand that turns round up to three slots from the ends, at random. As with version 1, that is the only dice.)
+
+**Drop the deck in the other way round for the second pass, and cut it at the end.** The car always starts at the low end, so the front card always goes into the first
+slot, and comes out as the front card again, however many passes you make. Turned round, no card comes to one place in more than 6% of the shuffles, and after a cut in no more than 2%, as by chance.
+
+Pushing took 15 to 16 s at an easy 0.2 m/s and 11 s at 0.3 m/s, for each pass.
+
+| Simulated with the final dimensions | Dealt one at a time | One deck at the end, in the right order, none turned over |
+|---|---|---|
+| 8 decks of 100, normal sleeves | 800 of 800 | 8 of 8 |
+| 6 decks of 100: thick (0.63 mm, twice), thin (0.52 mm) and grippy sleeves (twice), a worn roller | 600 of 600 | 6 of 6. The two grippy ones as an open fan, to be pushed together by hand |
+| 1 deck of 100 at 0.3 m/s, 1 with a roller that runs on by a fifth of a turn, 1 deck of 60 | 260 of 260 | 3 of 3 |
+| 92 short decks (normal, thick, thin, grippy and slick sleeves) that turn round at random places | 784 of 784 | not simulated |
+| 9 times 16 or 24 cards curled by 1 mm, towards the roller, away from it or mixed, over slots that already hold 14 | **165 of 168** | not simulated |
+
+Every card of the first three rows landed in the slot that the paper model says.
+
+**What it does not like: curled cards.** This is the price of fewer parts. Cards bowed by 1 mm mostly go through, but now and then two come out together (in two of the nine decks above). A whole stack bowed by 2 mm towards
+the roller does not feed at all, because the feet of the cards stay behind the wall, where the roller does not reach them. Version 1 copes with that. Flatten such cards first.
+And it has only been simulated, never printed.
+
+What the simulation taught, in the order it went wrong:
+
+- **A plate as tall as the deck.** The roller pushes at the foot of the deck. Held only at its middle, the deck tipped over, above all with curled cards or a worn roller.
+- **Rubber that rises gently** from behind the wall, and stands only 0.4 mm out of it. Beginning with a step, it hit the deck like a hammer.
+- **Drop the cards a little uphill of the middle of a slot.** In the middle they caught on the stack in slots that held 18 cards already.
+- **Check the shapes, too.** The physics engine does not notice when two driven parts pass through each other. The drawing did: the roller swept through the shelf that
+  holds a dropped deck, and scraped the wall.
+- **The rarest fault was the most instructive.** Of the first eleven long decks one lost two cards, and short ones never did. If you turned round within one millimetre of the place where the roller lets go of a card,
+  the card fell from rest while the car was off already, and came to lie across a fin. A test that turns round exactly there, again and again, showed it in seconds.
+  Other sizes only moved the bad place. The cam removed it: then no turning place over a whole slot made a card miss.
+- **The first and the last card are special.** Nothing pushes from behind on the last one: the plate has to press until it is level with the rubber. And the first one got only half a push
+  if the roller was parked in the middle of its work. So one rack ends a little earlier than the other.
+- **Without the plate,** which would leave four moving parts, the last three cards slip out early. It stays.
+
+    python car2.py 100 1 run.npz                         # one whole cycle, about five minutes
+    pytest test_shuffler.py -k "SecondCar"               # about four minutes
+
 ## The car: roll it over the slots, lift the top off
 
 [Film: car.mp4](car.mp4)

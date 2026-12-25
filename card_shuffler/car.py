@@ -144,6 +144,33 @@ class CarRig:
         x, z = (p[0] + q[0]) / 2 + f * uz, (p[1] + q[1]) / 2 - f * ux
         return f'<geom type="box" pos="{x*MM} 0 {z*MM}" size="{l/2*MM} {(self.g.d.card_y/2+1)*MM} {f*MM}" euler="0 {-math.atan2(uz, ux)} 0"/>'
 
+    # what another version of the car does differently (car2.py)
+    def feeds(self, a: Rig) -> tuple:
+        return a.feeder(weight_x=6, ribs=True, slick=self.g.slick)
+
+    def more(self) -> list:
+        """What else stands on the slots."""
+        return []
+
+    def drive(self, rng: random.Random, dt: float) -> tuple:
+        """(the slot each card is meant for, place of the car in mm and turns of the pick roller at every time step)."""
+        g = self.g
+        fins = self.hand.turns(self.n, g.slots, rng)
+        spare = [g.slots if len(fins) % 2 == 0 else 0]                  # a card that slipped comes a turn late: roll on to the end, and once more if that was near
+        if abs(spare[0] - fins[-1]) < 3:
+            spare.append(g.slots - spare[0])
+        path, turns = roll(g, self.hand, fins + spare, dt)
+        return slots_of(self.n, fins), path + g.ahead, turns
+
+    def held(self, t: float, car: float, back: float) -> float | None:
+        """The plate behind the deck cannot come closer than this (mm, in the car).  Here a finger holds it back during the drop."""
+        return back if t < self.HOLD else None
+
+    def rollers(self) -> dict:
+        """Name of a roller -> how far it turns when the pick roller turns so far."""
+        d = self.g.d
+        return {"pick": lambda a: a, "exit": lambda a: a * d.exit_fast * d.pick_r / d.exit_r}
+
     def xml(self, thick: list) -> str:
         g, a, d = self.g, self.rig(), self.g.d
         box, hy = a._box, d.card_y / 2 + 1
@@ -156,8 +183,9 @@ class CarRig:
             top.append(box(x - f, x + f, -hy, hy, z + 0.5, zt - (1 if i < g.slots else 0)))
             if i < g.slots:
                 top.append(self.slab((x - f, zt), (x + g.pitch - f - g.mouth, zr)))
+        top += self.more()
         # the car: the feeder of the comb dealer, with walls
-        fixed, moving = a.feeder(weight_x=6, ribs=True, slick=g.slick)
+        fixed, moving = self.feeds(a)
         long = sum(thick) + 40
         fixed += [box(-3, long, s * hy, s * (hy + 3), -25, d.card_z + 6) for s in (-1, 1)]
         moves = (f'<body name="top"><joint name="top" type="slide" axis="0 0 1"/>{"".join(top)}{heavy}'
@@ -188,19 +216,14 @@ class CarRig:
         middle = [body(f"c{k}_{a.strips//2}") for k in range(self.n)] if a.strips > 1 else None
         strips = np.array([[body(f"c{k}" + (f"_{i}" if i else "")) for i in range(a.strips)] for k in range(self.n)])
         wait = self.WAIT if a.strips == 1 else self.WAIT + 0.15
-        fins = self.hand.turns(self.n, g.slots, rng)
-        spare = [g.slots if len(fins) % 2 == 0 else 0]                  # a card that slipped comes a turn late: roll on to the end, and once more if that was near
-        if abs(spare[0] - fins[-1]) < 3:
-            spare.append(g.slots - spare[0])
-        path, turns = roll(g, self.hand, fins + spare, dt)
-        path = path + g.ahead
+        plan, path, turns = self.drive(rng, dt)
         x = path[0] + 0.5
         for k, t in enumerate(thick):
             sim.qpos[adr[k]:adr[k] + 7] = [(x + t / 2) * MM, rng.uniform(-0.5, 0.5) * MM, (self.above + d.card_z / 2 + 0.03 + off + rng.uniform(0, 1)) * MM, 1, 0, 0, 0]
             x += t + 0.01
-        (cq, cv), (tq, tv), (pq, pv), (eq, ev), (wq, _) = map(joint, ("car", "top", "pick", "exit", "weight"))
-        wv = joint("weight")[1]
-        back = (x - path[0] + 2.0) * MM                                  # where a finger holds the plate during the drop
+        (cq, cv), (tq, tv), (wq, wv) = map(joint, ("car", "top", "weight"))
+        spin = [(joint(name), turn) for name, turn in self.rollers().items()]
+        back = x - path[0] + 2.0                                         # just behind the deck
         carried, speed, lean = {cv: body("car"), tv: body("top")}, {}, math.radians(g.lean)
         pulls = {cv: 9.81 * math.sin(lean), tv: 9.81 * math.cos(lean)}
         stop, UP = wait + len(path) * dt, d.card_z + 12
@@ -216,21 +239,23 @@ class CarRig:
             q = sim.qpos[adr[:, None] + np.arange(7)].copy() if middle is None else np.hstack([sim.xpos[middle], sim.xquat[middle]])
             q[:, :3] /= MM
             return q
-        full, chunk, last, record, out, landed, unstable = 2 * math.pi, max(1, round(0.001 / dt)), 0.0, [], {}, None, False
+        chunk, last, record, out, landed, unstable = max(1, round(0.001 / dt)), 0.0, [], {}, None, False
         end = stop + 0.35 + (self.lift + 1.0 if self.upto == "deck" else 0)
         while sim.time < end:
             for _ in range(chunk):
                 t = sim.time
                 b, c = at(turns, t), at(turns, t + dt)
                 for (q, v), one, two in (((cq, cv), at(path, t) * MM, at(path, t + dt) * MM), ((tq, tv), lifted(t) * MM, lifted(t + dt) * MM),
-                                         ((pq, pv), full * b, full * c), ((eq, ev), full * b * d.exit_fast * d.pick_r / d.exit_r, full * c * d.exit_fast * d.pick_r / d.exit_r)):
+                                         *((at_, turn(2 * math.pi * b), turn(2 * math.pi * c)) for at_, turn in spin)):
                     sim.qpos[q], sim.qvel[v] = one, (two - one) / dt
                     if v in carried:                                    # hold it up and push it, or what rides in it is weightless
                         speed[v], push = sim.qvel[v], (sim.qvel[v] - speed.get(v, 0.0)) / dt
                         sim.qfrc_applied[v] = m.body_subtreemass[carried[v]] * (push + pulls[v])
                 sim.qfrc_applied[wv] = -self.band
-                if t < self.HOLD:
-                    sim.qpos[wq], sim.qvel[wv] = back, 0
+                held = self.held(t, at(path, t), back)
+                if held is not None and (t < self.HOLD or sim.qpos[wq] < held * MM):
+                    then = self.held(t + dt, at(path, t + dt), back)
+                    sim.qpos[wq], sim.qvel[wv] = held * MM, 0 if then is None else (then - held) * MM / dt
                 mujoco.mj_step(m, sim)
             if sim.time < last or sim.warning[mujoco.mjtWarning.mjWARN_BADQACC].number:
                 unstable = True
@@ -246,7 +271,7 @@ class CarRig:
             last = sim.time
         q = places()
         slot, order = landed or self.sort(q)
-        return CarResult(self.n, slots_of(self.n, fins), out, slot, order, unstable,
+        return CarResult(self.n, plan, out, slot, order, unstable,
                          stacked(q) if self.upto == "deck" and not unstable else None, len(path) * dt, record, thick, q)
 
     def sort(self, q) -> tuple:
@@ -307,12 +332,17 @@ class CarResult:
         return order == self.order and aside < 6 and along < 40 and turned < 45
 
 
-if __name__ == "__main__":
+def play(kind) -> None:
+    """One whole cycle from the command line: [cards] [seed] [run.npz]."""
     n, seed, keep = [*sys.argv[1:], *["100", "0", ""][len(sys.argv) - 1:]]
-    res = CarRig(n=int(n), seed=int(seed), watch_every=0.004 if keep else 0).run()
+    res = kind(n=int(n), seed=int(seed), watch_every=0.004 if keep else 0).run()
     print(f"{len(res.out)} of {res.n} cards dealt in {res.rolling:.1f} s, singly {res.singly}, missed {res.missed}, one deck again {res.one_deck}, "
           f"neighbours still together {together(res.order):.0%}")
     if keep:
         t, car, turned, weight, top, cards = zip(*res.record)
         np.savez_compressed(keep, t=t, car=car, turned=turned, weight=weight, top=top, cards=np.array(cards), thick=res.thick, order=res.order,
                             rolling=res.rolling, clean=res.clean and res.one_deck)
+
+
+if __name__ == "__main__":
+    play(CarRig)
