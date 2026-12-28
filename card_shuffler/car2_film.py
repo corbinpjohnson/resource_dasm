@@ -33,7 +33,7 @@ def _side(s, x0, x1, y0, y1, z0, z1):
 
 def reach(g: Car2) -> tuple:
     """The rails go from here to here, mm."""
-    return g.home - g.roller - 8, g.ends[1] + g.bay + 14
+    return g.home - g.roller - 8, getattr(g, "far", g.ends[1] + g.bay + 14)
 
 
 def table(g: Car2, across: float, up: float = 0.0) -> tuple:

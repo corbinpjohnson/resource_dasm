@@ -237,7 +237,7 @@ def shuffle(deck: list, g: Car2, rng: random.Random, passes: int = 1, hand: Hand
 
 def roll(g: Car2, hand: Hand2, at: list, dt: float, **roller) -> tuple:
     """(place of the car, turns of the roller) at every time step."""
-    drive, xs, pushed, ends = Drive(g, g.rack, g.parked, **roller), [], [], []
+    strokes = []
     for a, b in zip([g.home] + at[1:], at[1:]):
         x, v, way, stroke = a, 0.0, math.copysign(1, b - a), []
         while abs(b - x) > 1e-6:
@@ -245,15 +245,23 @@ def roll(g: Car2, hand: Hand2, at: list, dt: float, **roller) -> tuple:
             v = min(hand.speed * 1000, v + hand.pull * 1000 * dt, math.sqrt(2 * hand.pull * 1000 * left) + 0.05)
             x += way * min(v * dt, left)
             stroke.append(x)
-        was = drive.turned
+        strokes.append((a, b, np.array(stroke)))
+    return follow(g, strokes, dt, **roller)
+
+
+def follow(g: Car2, strokes: list, dt: float, **roller) -> tuple:
+    """The same for strokes that are given: (from, to, the place of the car at every time step)."""
+    drive, pushed, pushes, ends = Drive(g, g.rack, g.parked, **roller), [], [], []
+    for a, b, stroke in strokes:
+        way, was = math.copysign(1, b - a), drive.turned
         before, slack, held = drive.roll(b)
-        stroke = np.array(stroke)
-        xs.append(stroke)
         run = (before - was) * np.maximum(0.0, 1 - np.arange(1, len(stroke) + 1) * dt / 0.03)          # it takes the roller 0.03 s to come to rest
         start = g.rack if way > 0 else g.rack_down
-        pushed.append(before - run + after(np.abs(np.maximum(stroke, start) - max(a, start)) / g.pitch, slack, held))
+        way = after(np.abs(np.maximum(stroke, start) - max(a, start)) / g.pitch, slack, held)
+        pushed.append(before - run + way)
+        pushes.append(np.where(way > 0, before + way, -np.inf))
         ends.append(len(stroke) + (ends[-1] if ends else 0))
-    pushed = np.concatenate(pushed)
+    pushed, pushes = np.concatenate(pushed), np.maximum.accumulate(np.concatenate(pushes))      # the farthest that a pinion itself has pushed it so far
     turned, (first, last), n = thrown(g, pushed), g.trip, max(1, round(g.quick / dt))
     count = np.floor(pushed - first)
     for j in np.flatnonzero(np.diff(count) > 0) + 1:                    # each time the cam throws it
@@ -261,8 +269,13 @@ def roll(g: Car2, hand: Hand2, at: list, dt: float, **roller) -> tuple:
         k = np.arange(j, min(j + 3 * n, len(turned)))
         s = (k - j) / n                                                  # from rest, and then on at a steady speed if it has farther to go
         by_cam = count[j] + first + (last - first) * np.where(s < 1, s * s, 4 * s - 3)
-        turned[k] = np.minimum(turned[k], np.maximum(by_cam, pushed[np.minimum(k, end - 1)]))      # never back from where the pinion had it
-    return np.concatenate(xs), turned
+        by_pinion = np.where(k < end, pushed[np.minimum(k, end - 1)], np.maximum(pushed[end - 1], pushes[k]))     # after the turn: by the other one
+        turned[k] = np.minimum(turned[k], np.maximum(by_cam, by_pinion))                            # never back from where a pinion had it
+    most = 100.0 * dt                                                   # turns.  If the car turns round during a throw the sums above can leave a jump
+    if len(turned) > 1 and np.diff(turned).max() > most:
+        steady = most * np.arange(len(turned))
+        turned = np.minimum.accumulate(turned - steady) + steady
+    return np.concatenate([s for _, _, s in strokes]), turned
 
 
 # ---------------------------------------------------------------- physics

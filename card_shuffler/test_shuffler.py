@@ -22,6 +22,7 @@ Read top to bottom, these follow a deck through the machine:
    17. the car, version 2: the same with five moving parts
    18. the car, version 3: still five, and three times as fast
    19. the same starting order again and again: does the car always make the same shuffle?
+   20. the car, version 4: a marble decides where it turns round, so the machine makes the chance itself
 
 Run with:  pytest test_shuffler.py                   (about an hour on 4 cores)
            pytest test_shuffler.py -k "Mixes or OnPaper or SameStart or CarsParts or DealersDrive or TheSlide or RingsMotion"
@@ -2345,21 +2346,22 @@ def parts2():
     return {k: v[0] for k, v in solids().items()}
 
 
-def collisions(g, parts, car) -> list:
+def collisions(g, parts, car, placed=None) -> list:
     """The pairs of parts that share some room when the car is there (a place in mm, or a word)."""
-    from car2_film import placed
+    import car2_film
+    placed = placed or car2_film.placed
     x = {"parked": g.home, "at the first tooth": g.rack + 0.7}.get(car, car)
-    now = dict(car=x, turned=max(g.parked, 1 + (x - g.ahead) / g.pitch), top=0, weight=max(20.0, g.home + g.bay - x))
+    now = dict(car=x, turned=max(g.parked, 1 + (x - g.ahead) / g.pitch), top=0, weight=max(20.0, g.home + g.bay - x), marble_x=0, marble_y=0, marble_z=0)
     at = {}
     for name, (move, turn) in placed(g, now, 0).items():
         s = parts[name]
         if turn is not None and name != "band":
             s = s.rotate((0, 0, 0), (0, 1, 0), math.degrees(math.atan2(turn[0, 2], turn[0, 0])))
         at[name] = s.translate(tuple(map(float, move)))
-    one_piece, moving = {"top", "rails", "racks"}, {"car", "pick", "up", "down", "plate"}
+    one_piece, moving = {"car", "bar", "soft"}, {"car", "pick", "up", "down", "plate", "bar", "soft"}
     touching = []
     for a, b in itertools.combinations(at, 2):
-        if {a, b} & moving and "band" not in (a, b) and not {a, b} <= one_piece:
+        if {a, b} & moving and not {a, b} & {"band", "marble"} and not {a, b} <= one_piece:
             shared = at[a].intersect(at[b])
             if shared.vals() and shared.val().Volume() >= 0.05:
                 touching.append((a, b))
@@ -2820,3 +2822,251 @@ class TestTheStudy:
         assert "| 0 mm | 2 x, no cut | 99.0 | 100% |" in randomness.table(found)
         randomness.picture(found, str(tmp_path / "out.png"))
         assert (tmp_path / "out.png").stat().st_size > 50_000
+
+
+# ------------------------------------------------------- 20. the car, version 4
+from car4 import Car4, CarRig4, split                                               # noqa: E402
+from marble import MarbleBox, MarbleRig, Push                                       # noqa: E402
+from randomness import CARDS, PLACES, marble_study, recorded, with_marble           # noqa: E402
+
+
+class TestTheMarbleBoxOnPaper:
+    """A flat box at the upper end of the rails.  The car pushes a marble uphill in it until the marble is caught, and there the car stops.
+    When the car leaves, the marble tumbles down through nails, and starts the next stroke from another place."""
+    B = MarbleBox()
+
+    def test_the_marble_fits_through_every_gap(self):
+        assert min(self.B.gaps) > 2 * self.B.r + 0.6
+
+    def test_pins_hold_it_at_its_waist_and_the_bumper_pushes_it_from_above_the_waist(self):
+        """So the bumper passes over the pins, and presses the marble on to the floor instead of climbing it."""
+        b = self.B
+        assert b.r < b.pin_top < b.pin_top + b.under < b.lid - 0.5
+
+    def test_it_can_neither_leave_the_box_nor_get_over_a_pin(self):
+        b = self.B
+        assert 0.5 < b.lid - 2 * b.r < b.r / 2 and b.lid - b.pin_top < b.r
+
+    def test_it_can_stop_the_car_at_eight_places(self):
+        places = sorted(self.B.short)
+        assert len(places) == 8 and min(b - a for a, b in zip(places, places[1:])) >= 5
+
+    def test_wherever_it_falls_it_meets_a_nail(self):
+        """A free fall along the side wall always ended at the same spot."""
+        b = self.B
+        for y in np.arange(-b.half + b.r, b.half - b.r + 0.1, 0.25):
+            assert any(abs(y - n) < b.r + b.pin for _, n in b.nails)
+
+    def test_no_nail_stands_right_below_a_cup(self):
+        """The marble came down on it the same way each time, bounced the same way, and one print of three repeated itself for ever."""
+        b = self.B
+        upper = [n for n in b.nails if n[0] > 20]
+        assert min(abs(n[1] - c[1]) for n in upper for c in b.cups) > 4.5
+
+    def test_no_slot_gets_more_cards_than_its_roof_can_cover(self):
+        """Even if the marble were caught as early as it can be, on every stroke."""
+        g = Car4()
+        lo, hi = g.ends
+        assert self.B.shortest == pytest.approx(80, abs=0.1)
+        slots = dealt2(g, itertools.cycle([hi - self.B.shortest, lo]), 100)[0]
+        assert max(np.bincount(slots)) <= g.full()
+
+
+@pytest.fixture(scope="module")
+def tumbles():
+    """Four prints of the box, eight strokes with each, and a picture every 5 ms."""
+    return [MarbleRig(seed=s, made=s).run(8, watch_every=0.005) for s in range(4)]
+
+
+class TestTheMarbleInThePhysicsEngine:
+    def test_it_is_always_caught_and_always_comes_down_again(self, tumbles):
+        for run in tumbles:
+            assert len(run.at) == len(run.rest) == 8
+
+    def test_it_never_leaves_its_box(self, tumbles):
+        b = MarbleBox()
+        x, y, z = np.array([row[3:6] for run in tumbles for row in run.film]).T
+        assert x.min() > b.r - 0.5 and x.max() < b.long - b.r + 0.5 and np.abs(y).max() < b.half - b.r + 0.5 and z.max() < b.lid - b.r + 0.3
+
+    def test_it_stops_the_car_at_many_places(self, tumbles):
+        places = {round(at / 5) for run in tumbles for at in run.at}
+        assert len(places) >= 6
+
+    def test_a_hair_makes_all_the_difference(self):
+        """The same machine, the same start to a tenth of a millimetre, the same hand to a few thousandths.  After a few strokes nothing is alike."""
+        runs = [MarbleRig(seed=s, made=1, first=PLACES[1]).run(8) for s in range(4)]
+        late = [tuple(round(at / 5) for at in run.at[2:]) for run in runs]
+        assert len(set(late)) == 4
+
+    @pytest.mark.parametrize("other", [dict(hand=Push(speed=0.3, pull=3.0)), dict(hand=Push(speed=0.65, pull=8.0)), dict(hand=Push(force=15.0)),
+                                       dict(bounce=0.4), dict(bounce=0.85), dict(level=2.0), dict(off=0.3), dict(box=MarbleBox(r=7.2)), dict(box=MarbleBox(r=6.8))],
+                             ids=["slow hand", "fast hand", "weak hand", "dull marble", "lively marble", "table askew", "untidy print", "big marble", "small marble"])
+    def test_other_hands_tables_prints_and_marbles(self, other):
+        run = MarbleRig(seed=5, made=5, **other).run(6)
+        assert len(run.at) == 6 and run.hop < 3 and len({round(at / 5) for at in run.at}) > 1
+
+    def test_the_recorded_runs_are_what_the_engine_gives(self):
+        """The study below lives on marble_stops.json.  (Another release of the engine may differ from the second or third stroke on.)"""
+        machine, run = 3, 7
+        again = MarbleRig(made=machine, seed=1000 * machine + run, first=PLACES[machine]).run(2).at
+        assert [round(-at, 1) for at in again] == pytest.approx(recorded()[machine][run][:2], abs=0.5)
+
+
+class TestTheMarbleAgainstTheSameStart:
+    """"Yes, make the machine supply the randomness itself."  A hand like clockwork, no cut, the same machine, the same starting order, and even
+    the marble always starts from the same place.  40 runs with each of 8 machines, from the physics engine; the cards follow on paper."""
+    STOPS = recorded()
+
+    def test_with_version_3_this_gives_the_very_same_deck(self):
+        assert shared(session(1, 2, 0.0, False), session(2, 2, 0.0, False)) == 99
+
+    def test_now_two_passes_come_near_to_chance_with_every_machine(self):
+        found = marble_study(self.STOPS, 2)
+        assert found["same"] < 3.2 and max(found["each"]) < 4.5                     # of 99.  By chance 1.98
+
+    def test_and_three_can_not_be_told_from_it(self):
+        found = marble_study(self.STOPS, 3)
+        assert found["same"] == pytest.approx(BY_CHANCE, abs=0.15) and found["identical"] == 0
+        mean, sd = found["kind"]
+        assert mean == pytest.approx(4.0, abs=0.35) and sd == pytest.approx(1.5, abs=0.25)
+
+    def test_one_pass_is_still_not_enough(self):
+        """The front card stays in front, and a fifth of the neighbours come back."""
+        found = marble_study(self.STOPS, 1)
+        assert found["front"] == 1.0 and found["same"] > 10
+
+    def test_after_two_passes_somebody_who_knows_the_machine_still_guesses_the_front_card_too_often(self):
+        lucky = np.mean([front_guess([chance(40 * k + s) for s in range(40)]) for k in range(50)])
+        assert marble_study(self.STOPS, 2)["front"] > 1.5 * lucky
+        assert marble_study(self.STOPS, 3)["front"] < 1.4 * lucky
+
+    def test_every_deck_is_whole_and_every_stack_fits_under_its_roof(self):
+        for runs in self.STOPS:
+            for run in runs[:10]:
+                deck, most = with_marble(run, 2)
+                assert sorted(deck) == list(range(CARDS)) and most <= Car4().full()
+
+    def test_the_picture(self, tmp_path):
+        randomness.marble_picture({p: marble_study([runs[:4] for runs in self.STOPS], p) for p in (1, 2, 3)}, str(tmp_path / "out.png"))
+        assert (tmp_path / "out.png").stat().st_size > 50_000
+
+
+class TestTheFourthCarOnPaper:
+    def test_it_is_version_3_with_longer_rails(self):
+        a, b = Car3(), Car4()
+        assert (a.ends, a.home, a.pitch, a.slots, a.full()) == (b.ends, b.home, b.pitch, b.slots, b.full())
+        assert b.far == pytest.approx(b.box_at + b.box.long + 5)
+
+    def test_a_path_is_split_where_the_car_turns_round(self):
+        path = np.array([0, 5, 10, 9.9, 10, 20, 15, 5, 5.1, 5, 12])
+        strokes = split(path)
+        assert [(a, b) for a, b, _ in strokes] == [(0, 20), (20, 5), (5, 12)]      # it trembles by 0.1 mm here and there
+        assert len(np.concatenate([s for _, _, s in strokes])) == len(path) - 1
+
+    def test_when_the_marble_is_against_the_end_wall_the_car_is_at_the_last_slot(self):
+        g = Car4()
+        assert g.ends[1] + g.face - g.box.travel == pytest.approx(g.box_at + g.box.long - 2 * g.box.r)
+
+
+@pytest.fixture(scope="module")
+def parts4():
+    from car4_film import solids
+    return {k: v[0] for k, v in solids().items()}
+
+
+class TestTheFourthCarsParts:
+    G = Car4()
+
+    def test_one_part_more_moves_the_marble(self):
+        """The bumper is one piece with the car."""
+        from car4_film import placed
+        a, b = (placed(self.G, dict(car=x, turned=x / 16, top=0, weight=20.0 + x / 10, marble_x=x, marble_y=0, marble_z=0), 0) for x in (30.0, 50.0))
+        assert {k for k in a if not np.allclose(a[k][0], b[k][0])} == {"car", "bar", "soft", "pick", "up", "down", "plate", "band", "marble"}
+
+    @pytest.mark.parametrize("car", ["parked", "at the first tooth", 30.0, 111.5, 160.0, 200.0, 220.0, Car4().ends[1]])
+    def test_no_part_runs_into_another(self, parts4, car):
+        """At its highest place the car ran into the front of the box, which now stands 15 mm farther uphill.  The physics did not notice."""
+        from car4_film import placed
+        assert collisions(self.G, parts4, car, placed) == []
+
+    def test_the_parked_car_needs_a_stiffer_catch(self):
+        """The band is twice as strong as in version 3, and pushes the parked car uphill."""
+        assert Car4().catch >= 1.5 * CarRig4().band > Car3().catch
+
+    def test_the_bumper_is_one_piece_with_the_car(self, parts4):
+        assert parts4["car"].intersect(parts4["bar"]).val().Volume() > 50
+
+
+@pytest.fixture(scope="module")
+def marbled():
+    return CarRig4(n=30, seed=4).run()
+
+
+class TestTheFourthCarInThePhysicsEngine:
+    """The marble's part is played first.  Then the cards ride along the path that the car took there, knocks and all."""
+
+    @staticmethod
+    def run(n=18, **how):
+        return CarRig4(**{"n": n, "seed": 1, "upto": "slots", "strokes": 5, **how}).run()
+
+    def test_every_card_comes_out_singly_and_stands_in_the_slot_the_paper_model_says(self, marbled):
+        assert marbled.clean and marbled.slot == marbled.plan
+
+    def test_with_the_top_off_they_slide_together_into_one_deck(self, marbled):
+        assert marbled.one_deck and marbled.final[0] == marbled.order
+
+    @pytest.mark.parametrize("hand", [Push(speed=0.3, pull=3.0), Push(speed=0.65, pull=8.0), Push(force=60.0)], ids=["slow", "fast", "strong"])
+    def test_other_hands(self, hand):
+        assert all(self.run(push=hand, seed=s).missed == [] for s in (1, 2))
+
+    @pytest.mark.parametrize("sleeves", [dict(card_t=0.52), dict(card_t=0.63), dict(mu=0.35), dict(rubber=0.6), dict(curl=1.0)],
+                             ids=["thin", "thick", "grippy", "worn roller", "bowed"])
+    def test_other_sleeves(self, sleeves):
+        assert all(self.run(feeder=sleeves, seed=s).missed == [] for s in (1, 2))
+
+
+class TestWhatTheMarbleTaught:
+    """Each of these was wrong once."""
+    run = staticmethod(TestTheFourthCarInThePhysicsEngine.run)
+
+    def test_the_marble_may_not_start_inside_a_nail(self):
+        """A mistake in the model, not in the machine: the engine shot such a marble out, and that looked like chance.
+        A single pass seemed to repeat 11 of 99 neighbours.  In truth it is 23."""
+        with pytest.raises(ValueError, match="nail"):
+            MarbleRig(first=8.0).run(1)
+        assert all(MarbleBox().room(y) for y in PLACES)
+
+    @pytest.mark.parametrize("seed", [0, 146, 204, 251, 1413])
+    def test_the_roller_must_not_jump_when_the_car_is_stopped_during_a_throw(self, seed):
+        """Another one: the marble stops the car at any moment, even while the cam throws the roller on.  Then the simulated roller
+        jumped by a fifth of a turn at once, and threw the rest of the deck out."""
+        _, _, turned = CarRig4(n=18, seed=seed).drive(random.Random(seed), 1.25e-4)
+        assert np.diff(turned).min() > -1e-9 and np.diff(turned).max() < 0.013
+
+    def test_a_stronger_band_holds_the_last_card_when_the_hand_is_hasty(self):
+        """The last card has only the plate behind it.  With the band of version 3 it was sometimes pushed half-way and thrown out."""
+        hasty = dict(push=Push(speed=0.65, pull=8.0))
+        assert any(self.run(seed=s, band=4.0, **hasty).missed for s in (201, 206, 220))
+        assert not any(self.run(seed=s, **hasty).missed for s in (201, 206, 220))
+
+
+class TestTheFourthCarsFilm:
+    def run(self):
+        """With two cards that slide until 7.5 s."""
+        t = np.linspace(0, 8.5, 1601)
+        cards = np.repeat(np.minimum(t, 7.5)[:, None, None] * 100, 2, 1) * np.ones(7)
+        return dict(t=t, car=np.interp(t, [0, 0.5, 1.2, 1.8, 6.4], [-75, -75, 200, 40, 230]), cards=cards)
+
+    def test_the_marble_is_shown_in_slow_motion_from_the_push_until_it_lies_still_again(self):
+        from car4_film import storyboard
+        shot = next(s for s in storyboard(self.run()) if "slow motion" in s.says)
+        assert shot.start < 0.9 and shot.stop > 1.5 and shot.lasts > 5 * (shot.stop - shot.start)
+
+    def test_one_shot_is_at_full_speed_and_says_so(self):
+        from car4_film import storyboard
+        shot = next(s for s in storyboard(self.run()) if "full speed" in s.says)
+        assert shot.stop - shot.start == pytest.approx(shot.lasts)
+
+    def test_the_captions_fit_the_picture(self):
+        from car4_film import storyboard
+        assert all(len(s.says) < 80 for s in storyboard(self.run()))

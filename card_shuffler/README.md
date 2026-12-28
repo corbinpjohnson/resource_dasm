@@ -564,6 +564,70 @@ What the simulation taught:
     python ring.py 100 0 run.npz                    # one full deck, about two minutes
     pytest test_shuffler.py -k "TestTheRing"        # twenty seconds
 
+## The car, version 4: a marble makes the chance
+
+[Film: car4.mp4](car4.mp4)
+
+In version 3 all the chance in the shuffle comes from your hand. A hand that turns the car round at the same places every time makes the same deck every time. Version 4 is the same machine with
+**one more moving part, a 14 mm glass marble,** and now the machine decides where the car turns round. You only push until it stops, pull back all the way, and so on.
+
+The marble lies in a flat box of pins at the upper end of the rails. A bar on the nose of the car pushes it uphill ahead of it, until the marble is caught in one of two little roofs or on a step of
+the stair in front of the end wall. There the car stops. When you pull it back, the marble tumbles down through two rows of nails and starts the next stroke from somewhere else.
+
+**Does it work?** The hardest test: a hand like clockwork, no cut, the same starting order, and even the marble starts from the same place each time. 40 runs with each of 8 machines (each printed with its own
+small errors) in the physics engine. Between two runs of a machine the marble starts 0.1 mm off, the hand is 0.2% faster or slower, and it turns round 0.2 mm off at the lower end; nothing else.
+
+![marble](marble.png)
+
+| The same clockwork hand, no cut | Version 3 | Version 4, one pass | Version 4, two passes | Version 4, three passes | Pure chance |
+|---|---|---|---|---|---|
+| Of 99 pairs of neighbours, so many come back in the next shuffle | 99 | 23 | **3.0** | **2.1** | 2.0 |
+| The same with the best and the worst of the 8 machines | 99 | 15 to 28 | 2.3 to 4.1 | 2.0 to 2.1 | |
+| Front card guessed by somebody who has seen 40 shuffles of this machine | always | always | 16% | 8% | 7% |
+| Of 40 cards of a kind that lay together, in the first ten | | 6.0 +- 1.2 | 3.5 +- 1.8 | 3.9 +- 1.6 | 4.0 +- 1.5 |
+
+- **Two passes come near to chance, three can hardly be told from it.** With a cut before each, two passes are enough for the front card, too: guessed in 7%, and 2.4 pairs come back.
+- **One pass is still not a shuffle to play with.** The front card stays in front.
+- The marble is no perfect die. It stops the car at some places five times as often as at others, and 29% of the strokes end where the last one did (14% if they knew nothing of each other). The table has all that in it.
+
+| 100 cards | Version 3 | Version 4 |
+|---|---|---|
+| Moving parts | 5 | 6 |
+| Pushing, one pass | 4.6 s | 5.5 s (4.5 s hasty, 7.9 s gentle) |
+| From the drop to one finished deck | 7.0 s | 7.3 s in the film |
+| Two passes, and about 3 s (a guess) to put the deck back in | about 17 s | about 18 s |
+| Length of the rails | 444 mm | 498 mm |
+
+**Results** (MuJoCo, final geometry. The marble is played first, and the cards then ride along the path that the car took, knocks and all):
+
+- 12 long decks, 1190 cards: normal, thin, thick and grippy sleeves, a worn roller, a gentle and a hasty hand. Every card came out one at a time and in the right slot. 11 slid into one tidy deck; the one with grippy
+  sleeves was fanned by 4.6 cm.
+- 194 small decks of 18 cards, among them 20 of bowed cards and 20 with a worn roller: no card lost. Once, with a hasty hand, a push slipped and the cards went one slot further.
+- The marble alone, 196 runs of 8 strokes, with other hands, tables 2 degrees askew, untidy prints, dull and lively marbles of 13.6 to 14.4 mm: it never got stuck. No slot got more cards than its roof can cover (13).
+
+What the simulation taught:
+
+- **A cup must be a roof.** Single nails rarely hold a marble that is pushed uphill, and an open cup also catches it on the way down, from above.
+- **The bar has to push above the marble's waist.** At the waist it slid under the marble. A little higher it presses the marble on to the floor, and passes over the pins.
+- **It needs a lid.** Without one the marble jumped out in two runs of three.
+- **No nail right below a cup, and no free fall along a wall.** The marble then came down the same way each time, and one print repeated itself for ever.
+- **The stop must not come too early,** or some slots get more cards than their roofs can cover. The box is so short that no stroke ends more than 8 cm before the end.
+- **A soft bumper and a stronger band.** 2 cm of foam take the knock out of the stop. The band behind the plate pulls with 8 N instead of 4, or a hasty hand sometimes throws out the very last card.
+- **Two mistakes in the model that looked like something else.** A marble that was started inside a nail was shot out, and that looked like chance: one pass seemed to bring back 11 pairs, in truth it is 23. And the simulated
+  roller jumped when the car was stopped in the middle of a throw. That looked like cards lost by the machine.
+
+**What to know:**
+
+- **Hold the stand with the other hand.** You push against a stop now, with up to 30 N (3 kg). By a rough estimate the machine would slide away.
+- The marble, the foam and the hand are guesses in the model: how lively the marble is, how soft the foam, how a wrist gives way. Softer, livelier and other sizes were tried, but none of it was measured on real parts.
+- It clicks and rattles. How loud it is, nobody knows.
+- **A simulated concept, not ready to print,** like version 3. The catch for the parked car has to be stiffer, too (12 N).
+
+      python marble.py 10 1                                # the marble alone: where it stops the car, ten strokes
+      python car4.py 100 42 run.npz                        # one whole cycle, about two minutes
+      python randomness.py marble                          # the table and the picture above
+      pytest test_shuffler.py -k "Marble or FourthCar"     # its tests, section 20, about four minutes
+
 ## The car, version 3: a deck in five seconds
 
 [Film: car3.mp4](car3.mp4)
@@ -616,7 +680,8 @@ What the simulation taught, in the order it went wrong:
 - **Bowed cards.** Small decks, 252 cards each. Bowed by half a millimetre, 2 went wrong at full speed (late, stuck or in a wrong slot) and 1 at 0.3 m/s. Bowed by a whole one, 15 and 7, and another 8 and 3
   times two came down together. So bend a deck like that flat first, and push it gently (7 seconds a pass).
 - **A worn roller.** The very last card then often needs another stroke or two: in 16 of 100 tiny decks. With a good one in none of 60.
-- **Frantic pushing.** At 0.65 m/s 2 of 312 cards came one slot late.
+- **Frantic pushing.** At 0.65 m/s 2 of 312 cards came one slot late. In small decks the very last card, which has only the light plate behind it, went wrong (late, or thrown out) in 5 of 40. At 0.5 m/s in none
+  of 40. Version 4 has a stronger band for this.
 - **Snatching the top off.** The highest slot sometimes holds just one card. If the top is lifted off in 0.7 s, that card can fall on its face in front of the deck: twice in 16 tries with the deck that
   did it first. Lifted in 1.4 s: never in 16. (Tried shortly before the last changes, which do not touch this.)
 - **It takes some force.** By a rough estimate about 15 N (1.5 kg) uphill, half as much again as version 2, with short peaks of 30 to 40 N as the rubber takes hold of a card. Hold the stand with the other hand.
@@ -641,6 +706,7 @@ high with the car at the far end. The tray still fits a 256 mm printer. The rail
 
 If the deck always starts in the same order, does version 3 always end with nearly the same shuffle? It looks like it, and **for a single pass that is true.** The machine adds no chance of its own: the slot of every
 card follows from the places where you turn the car round. (Twelve long decks in the physics engine ended card by card in the order that this simple rule gives.) All the chance comes from your hands.
+(In version 4 it comes from the machine.)
 
 ![randomness](randomness.png)
 

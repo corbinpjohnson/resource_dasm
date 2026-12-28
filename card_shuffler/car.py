@@ -292,6 +292,10 @@ class CarRig:
         return CarResult(self.n, plan, out, slot, order, unstable,
                          stacked(q) if self.upto == "deck" and not unstable else None, len(path) * dt, record, thick, q)
 
+    def also(self, t) -> dict:
+        """What else moves, for a film: name -> its values at these times."""
+        return {}
+
     def sort(self, q) -> tuple:
         """(card -> slot or None, the order along the tray)."""
         g, up = self.g, q[:, 2] - self.g.floor - self.g.d.card_z / 2
@@ -353,13 +357,14 @@ class CarResult:
 def play(kind) -> None:
     """One whole cycle from the command line: [cards] [seed] [run.npz]."""
     n, seed, keep = [*sys.argv[1:], *["100", "0", ""][len(sys.argv) - 1:]]
-    res = kind(n=int(n), seed=int(seed), watch_every=0.004 if keep else 0).run()
+    rig = kind(n=int(n), seed=int(seed), watch_every=0.004 if keep else 0)
+    res = rig.run()
     print(f"{len(res.out)} of {res.n} cards dealt in {res.rolling:.1f} s, singly {res.singly}, missed {res.missed}, one deck again {res.one_deck}, "
           f"neighbours still together {together(res.order):.0%}")
     if keep:
         t, car, turned, weight, top, cards = zip(*res.record)
         np.savez_compressed(keep, t=t, car=car, turned=turned, weight=weight, top=top, cards=np.array(cards), thick=res.thick, order=res.order,
-                            rolling=res.rolling, clean=res.clean and res.one_deck)
+                            rolling=res.rolling, clean=res.clean and res.one_deck, **rig.also(np.array(t)))
 
 
 if __name__ == "__main__":

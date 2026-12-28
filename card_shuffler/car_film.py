@@ -139,7 +139,7 @@ def film(three_js: str, run, out: str, workers: int = 4, only=None, g=Car(), sha
         if only is not None and i not in only:
             continue
         q = pose_at(t, run["cards"], f["t"])
-        now = {k: float(np.interp(f["t"], t, run[k])) for k in ("car", "turned", "weight", "top")}
+        now = {k: float(np.interp(f["t"], t, run[k])) for k in ("car", "turned", "weight", "top", *(k for k in run if k.startswith("marble")))}
         q[:, 2] += f["above"]
         w, x, y, z = q[:, 3:].T.copy()
         q = np.column_stack([q[:, :3] @ U.T, uw * w - uy * y, uw * x + uy * z, uw * y + uy * w, uw * z - uy * x])
