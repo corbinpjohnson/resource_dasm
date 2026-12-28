@@ -3051,22 +3051,94 @@ class TestWhatTheMarbleTaught:
 
 
 class TestTheFourthCarsFilm:
+    """The film shows the whole machine first, then one shuffle from the drop to the finished deck."""
+
     def run(self):
         """With two cards that slide until 7.5 s."""
         t = np.linspace(0, 8.5, 1601)
         cards = np.repeat(np.minimum(t, 7.5)[:, None, None] * 100, 2, 1) * np.ones(7)
         return dict(t=t, car=np.interp(t, [0, 0.5, 1.2, 1.8, 6.4], [-75, -75, 200, 40, 230]), cards=cards)
 
-    def test_the_marble_is_shown_in_slow_motion_from_the_push_until_it_lies_still_again(self):
+    def shots(self):
         from car4_film import storyboard
-        shot = next(s for s in storyboard(self.run()) if "slow motion" in s.says)
+        return storyboard(self.run())
+
+    def on_screen(self, f, points):
+        """Where the camera of picture `f` sees points of the machine: right and up, from -1 to 1.  The same sums as in ring_film.PAGE."""
+        from car4 import Car4
+        from row_film import upright
+        U, a, e = upright(Car4().lean), math.radians(f["turn"]), math.radians(f["tip"])
+        out = np.array([math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)])
+        right = np.array([-math.sin(a), math.cos(a), 0])
+        wide, tall = f["span"] / 2, f["span"] / 2 * 636 / 1280
+        off = (np.array(points, float) - f["look"]) @ U.T
+        nearer = 1 - off @ out / (tall / math.tan(math.radians(10)))
+        return np.column_stack([off @ right / wide / nearer, off @ np.cross(out, right) / tall / nearer])
+
+    @pytest.fixture
+    def corners(self):
+        """The corners of the boxes round the parked car, its rails, the marble's box, the tray and the stand."""
+        from car4 import Car4
+        from car4_film import placed, solids
+        g, out = Car4(), []
+        now = dict(car=g.home, turned=0.85, weight=66.0, top=0.0, marble_x=271.5, marble_y=-26.9, marble_z=-17.2)
+        where = placed(g, now, 0.0)
+        for name, (solid, _, _) in solids(g).items():
+            if name in ("car", "rails", "box", "tray"):
+                b = solid.combine().val().BoundingBox()
+                out += [np.add(where[name][0], c) for c in itertools.product((b.xmin, b.xmax), (b.ymin, b.ymax), (b.zmin, b.zmax))]
+            if name == "base":                                              # a wedge: its box would be much too big
+                out += [v.toTuple() for v in solid.vertices().vals()]
+        return out
+
+    # what is shown, and in which order
+    def test_it_begins_with_a_walk_round_the_empty_machine(self):
+        from car_film import frames
+        first = self.shots()[0]
+        seen = [f for f in frames([first])]
+        assert seen[-1]["turn"] - seen[0]["turn"] == pytest.approx(360, abs=1)
+        assert all(f["above"] > 1000 for f in seen)                         # the deck is not there yet
+
+    def test_the_whole_machine_fits_into_the_picture_while_the_camera_walks_round_it(self, corners):
+        from car_film import frames
+        for f in frames(self.shots()[:2])[::15]:
+            assert np.abs(self.on_screen(f, corners)).max() < 0.99, f["turn"]
+
+    def test_every_part_that_does_something_gets_its_name(self):
+        said = " ".join(tag.says for tag in self.shots()[1].tags)
+        assert all(word in said for word in ("Car", "Roller", "slots", "Marble", "Tray", "lifts off"))
+
+    def test_the_names_come_one_by_one_and_stay_long_enough_to_be_read(self):
+        shot = self.shots()[1]
+        came = [tag.after for tag in shot.tags]
+        assert came == sorted(came) and min(np.diff(came)) >= 0.5
+        assert shot.lasts - came[-1] >= 2.0
+
+    def test_a_name_travels_with_its_part(self):
+        from car4_film import placed
+        from car4 import Car4
+        now = dict(car=0.0, turned=0.0, weight=60.0, top=0.0, marble_x=271.5, marble_y=-26.9, marble_z=-17.2)
+        assert {tag.on for shot in self.shots() for tag in shot.tags} <= set(placed(Car4(), now, 0.0))
+
+    def test_then_it_follows_the_steps_of_one_shuffle(self):
+        steps = [shot.says[0] for shot in self.shots() if shot.says[0].isdigit()]
+        assert steps == ["1", "2", "3", "4", "5"]
+
+    # is it true?
+    def test_the_marble_is_shown_in_slow_motion_from_the_push_until_it_lies_still_again(self):
+        shot = next(s for s in self.shots() if "marble" in s.says and "slow" in s.says)
         assert shot.start < 0.9 and shot.stop > 1.5 and shot.lasts > 5 * (shot.stop - shot.start)
 
-    def test_one_shot_is_at_full_speed_and_says_so(self):
-        from car4_film import storyboard
-        shot = next(s for s in storyboard(self.run()) if "full speed" in s.says)
+    def test_whatever_is_slowed_down_says_so(self):
+        for s in self.shots():
+            if s.stop - s.start > 0.1 and not s.above:
+                slowed = s.lasts > 1.05 * (s.stop - s.start)
+                assert slowed == ("slow" in s.says), s.says
+
+    def test_one_shot_is_at_real_speed_and_says_so(self):
+        shot = next(s for s in self.shots() if "real speed" in s.says)
         assert shot.stop - shot.start == pytest.approx(shot.lasts)
 
-    def test_the_captions_fit_the_picture(self):
-        from car4_film import storyboard
-        assert all(len(s.says) < 80 for s in storyboard(self.run()))
+    # can one read it on a phone?
+    def test_the_captions_are_short_enough_for_big_letters(self):
+        assert all(len(s.says) <= 56 for s in self.shots())

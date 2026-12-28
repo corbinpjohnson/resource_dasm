@@ -15,7 +15,7 @@ import car2_film
 from car2_film import SIDE
 from car3_film import settled
 from car4 import Car4
-from car_film import Shot, film, times
+from car_film import Shot, Tag, film, times
 from ring_film import _mesh
 from shuttle import _box
 
@@ -88,20 +88,34 @@ def placed(g: Car4, now: dict, away: float) -> dict:
 
 
 def storyboard(run) -> list:
+    """First the whole machine and the names of its parts, then one shuffle from the drop to the finished deck."""
     rolls, done, end = times(run)
     t, car = run["t"], run["car"]
     turns = t[1:][(np.diff(car) < -1e-3) & (t[1:] > rolls)]
     back = float(turns[0])                                                  # the hand turns round for the first time
     rest = min(end, settled(run) + 0.1)
-    wide, low = (120, 0, -36), (70, 0, -80)
-    near = (Car4().box_at + 40, 0, -12)
+    whole, slots, low = (90, 0, -46), (2, 0, -10), (70, 0, -80)
+    near = (Car4().box_at + 30, 0, -12)
+    names = (
+        Tag("Car: the deck goes in here", "car", (20, -54, 60), (-150, -95), 0.4),
+        Tag("Roller: lets one card go at a time", "pick", (0, -40, 0), (-190, 60), 1.1),
+        Tag("Marble in a box of pins", "box", (320, -20, -9), (150, -60), 1.8),
+        Tag("15 slots", "top", (190, -47, -90), (330, 20), 2.5),
+        Tag("Tray: the deck comes out here", "tray", (140, -51, -146), (330, 80), 3.2),
+        Tag("All above the tray lifts off", "rails", (150, -66, -44), (-150, -215), 3.9),
+    )
     return [
-        Shot(0, rolls, 2.5, "1. Drop the whole deck into the car", wide, 700, -72, 14, above=120),
-        Shot(back - 0.62, back + 0.55, 12, "2. Push until it stops. The marble decides where that is (slow motion)", near, 270, -58, 62, clear=0.08),
-        Shot(rolls, done, (done - rolls) * 1.6, "Each time, the marble decides where the car stops (a little slower than real)", near, 330, -62, 58, clear=0.08),
-        Shot(rolls, done, done - rolls, f"At full speed: 100 cards in {done - rolls:.1f} seconds", wide, 700, -72, 14),
-        Shot(done, rest, rest - done, "3. Lift off the top: one deck", low, 660, -68, 24, away=150),
-        Shot(rest, rest, 4, "The colours show the old order", (-5, 0, -122), 330, -58, 30, away=150),
+        Shot(0, 0, 7, "The whole machine. It works by hand, without a motor", whole, 1130, -72, 18, clear=1.0, glide=7, sweep=360, empty=True),
+        Shot(0, 0, 7, "Six moving parts, and one of them is a marble", whole, 1080, -72, 18, clear=0.3, empty=True, tags=names),
+        Shot(0, rolls, 3, "1. Drop in the whole deck", whole, 1080, -72, 18, above=330),
+        Shot(rolls + 0.12, rolls + 0.5, 9, "2. Push the car: one card falls into each slot (slow)", slots, 440, -78, 12, rides=True, clear=0.12,
+             tags=(Tag("You push the car", "car", (0, -54, 40), (-190, -50), 1.4), Tag("Roller", "pick", (5.5, -30, 1.5), (-190, 80), 1.4))),
+        Shot(back - 0.55, back + 0.6, 11, "3. It stops where the marble gets caught (slow)", near, 300, -60, 60, clear=0.08,
+             tags=(Tag("Marble", "marble", (0, 0, 7), (120, 90), 1.4),)),
+        Shot(rolls, done, done - rolls, f"4. To and fro, at real speed: {done - rolls:.1f} seconds", (75, 0, -60), 960, -68, 26),
+        Shot(done, rest, 3, "5. Lift off the top, and it is one deck (slowed down)", low, 760, -68, 24, away=190),
+        Shot(rest, rest, 4, "The colours show the old order", (20, 0, -112), 430, -62, 32, away=1100),
+        Shot(rest, rest, 4, "Do it twice, and the order is close to pure chance", (20, 0, -112), 430, -62, 32, away=1100),
     ]
 
 
@@ -111,4 +125,4 @@ if __name__ == "__main__":
     if not run["clean"]:
         sys.exit("this run did not turn one deck into one deck: not a fair film")
     run = dict(run)
-    print(film(three, run, out, g=Car4(), shapes=shapes, placed=placed, shots=storyboard(run)), "pictures")
+    print(film(three, run, out, g=Car4(), shapes=shapes, placed=placed, shots=storyboard(run), sharp=1.5), "pictures")

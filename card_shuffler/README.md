@@ -566,7 +566,7 @@ What the simulation taught:
 
 ## The car, version 4: a marble makes the chance
 
-[Film: car4.mp4](car4.mp4)
+[Film: car4.mp4](car4.mp4) (53 seconds: a walk round the machine, the names of its parts, then one shuffle)
 
 In version 3 all the chance in the shuffle comes from your hand. A hand that turns the car round at the same places every time makes the same deck every time. Version 4 is the same machine with
 **one more moving part, a 14 mm glass marble,** and now the machine decides where the car turns round. You only push until it stops, pull back all the way, and so on.

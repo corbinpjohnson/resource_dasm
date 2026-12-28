@@ -158,16 +158,17 @@ def placed(rig: RingRig, turns: float, turned: float, lift: float, rise: float, 
 
 PAGE = """<!DOCTYPE html><meta charset="utf-8"><style>
 body{margin:0;background:#eef0ee;overflow:hidden}canvas{display:block}
-#says{position:absolute;left:0;right:0;bottom:0;height:84px;background:#fff;text-align:center;font:600 29px/80px "DejaVu Sans",Arial,sans-serif;color:#1d2a26}
-</style><div id="says"></div><script src="three.js"></script><script src="scene.js"></script><script>
-const S=SCENE,W=1280,H=636,r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);
+#says{position:absolute;left:0;right:0;bottom:0;height:84px;background:#fff;text-align:center;font:600 40px/80px "DejaVu Sans",Arial,sans-serif;color:#1d2a26;white-space:nowrap}
+#tags{position:absolute;left:0;top:0}#tags text{font:600 25px "DejaVu Sans",Arial,sans-serif;text-anchor:middle;fill:#1d2a26}
+</style><svg id="tags" width="1280" height="636"></svg><div id="says"></div><script src="three.js"></script><script src="scene.js"></script><script>
+const S=SCENE,W=1280,H=636,r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setPixelRatio(devicePixelRatio);r.setSize(W,H);
 r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;document.body.appendChild(r.domElement);
-const scene=new THREE.Scene();scene.background=new THREE.Color('#eef0ee');
-const cam=new THREE.PerspectiveCamera(20,W/H,10,9000);cam.up.set(0,0,1);
+const scene=new THREE.Scene();scene.background=new THREE.Color('#eef0ee');scene.fog=new THREE.Fog('#eef0ee',2200,7000);
+const cam=new THREE.PerspectiveCamera(20,W/H,40,20000);cam.up.set(0,0,1);
 scene.add(new THREE.HemisphereLight('#ffffff','#b9c0bb',2.1));
-const sun=new THREE.DirectionalLight('#ffffff',2.1);sun.position.set(260,-420,760);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.6;
-Object.assign(sun.shadow.camera,{left:-330,right:330,top:330,bottom:-330,near:50,far:1800});scene.add(sun);
-const table=new THREE.Mesh(new THREE.PlaneGeometry(6000,6000),new THREE.MeshStandardMaterial({color:'#dfe3df',roughness:1}));table.position.z=S.table;table.receiveShadow=true;scene.add(table);
+const sun=new THREE.DirectionalLight('#ffffff',2.1);sun.position.set(260,-420,760);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.6;
+Object.assign(sun.shadow.camera,{left:-520,right:520,top:520,bottom:-520,near:50,far:1800});scene.add(sun);
+const table=new THREE.Mesh(new THREE.PlaneGeometry(30000,30000),new THREE.MeshStandardMaterial({color:'#dfe3df',roughness:1}));table.position.z=S.table;table.receiveShadow=true;scene.add(table);
 const named={};
 for(const p of S.parts){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p.xyz,3));g.computeVertexNormals();
   for(const n of p.names){const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:p.color,roughness:.75,side:THREE.DoubleSide,transparent:p.glass}));
@@ -179,11 +180,18 @@ window.draw=f=>{
   f.cards.forEach((q,k)=>{cards[k].position.set(q[0],q[1],q[2]);cards[k].quaternion.set(q[4],q[5],q[6],q[3]);});
   const at=new THREE.Vector3(...f.look),D=f.span/2/Math.tan(cam.fov*Math.PI/360)/cam.aspect,a=f.turn*Math.PI/180,e=f.tip*Math.PI/180;
   cam.position.set(at.x+D*Math.cos(a)*Math.cos(e),at.y+D*Math.sin(a)*Math.cos(e),at.z+D*Math.sin(e));cam.lookAt(at);
-  const s=document.getElementById('says');s.textContent=f.says;s.style.color=`rgba(29,42,38,${f.fade})`;r.render(scene,cam);};
+  const s=document.getElementById('says');s.textContent=f.says;s.style.color=`rgba(29,42,38,${f.fade})`;r.render(scene,cam);
+  pen.font='600 40px "DejaVu Sans",Arial,sans-serif';s.style.fontSize=Math.min(40,40*1240/pen.measureText(f.says).width)+'px';
+  pen.font='600 25px "DejaVu Sans",Arial,sans-serif';
+  document.getElementById('tags').innerHTML=(f.tags||[]).map(g=>{const v=new THREE.Vector3(...g.at).project(cam),x=(v.x+1)/2*W,y=(1-v.y)/2*H,w=pen.measureText(g.says).width+28;
+    const bx=Math.min(W-w/2-8,Math.max(w/2+8,x+g.to[0])),by=Math.min(H-30,Math.max(30,y+g.to[1]));
+    return `<g opacity="${g.seen}"><line x1="${x}" y1="${y}" x2="${bx}" y2="${by}" stroke="#1d2a26" stroke-width="2.5"/><circle cx="${x}" cy="${y}" r="6" fill="#1d2a26" stroke="#fff" stroke-width="2"/>`+
+      `<rect x="${bx-w/2}" y="${by-22}" width="${w}" height="44" rx="9" fill="#fff" stroke="#1d2a26" stroke-width="2"/><text x="${bx}" y="${by+9}">${g.says}</text></g>`;}).join('');};
+const pen=document.createElement('canvas').getContext('2d');
 </script>"""
 
 
-def shoot(three_js: str, todo: list, made: list, thick, d, out: str, workers: int = 4, table: float = -26, sheet: bool = False) -> int:
+def shoot(three_js: str, todo: list, made: list, thick, d, out: str, workers: int = 4, table: float = -26, sheet: bool = False, sharp: float = 1.0) -> int:
     """Draw the pictures in a browser and make a film of them, or with `sheet` one page of them.  Also used by row_film.py."""
     from animate import SHOOT
     with tempfile.TemporaryDirectory() as tmp:
@@ -195,7 +203,7 @@ def shoot(three_js: str, todo: list, made: list, thick, d, out: str, workers: in
         jobs = []
         for w in range(workers):
             (D / f"frames{w}.json").write_text(json.dumps(todo[w::workers]))
-            jobs.append(subprocess.Popen(["node", str(D / "shoot.js"), tmp, str(w)]))
+            jobs.append(subprocess.Popen(["node", str(D / "shoot.js"), tmp, str(w), str(sharp)]))
         if any([j.wait() for j in jobs]):
             raise RuntimeError("the browser could not draw the film")
         how = (["-vf", "scale=960:-1,tile=2x5", "-frames:v", "1"] if sheet else

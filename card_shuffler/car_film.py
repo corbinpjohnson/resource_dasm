@@ -35,6 +35,20 @@ class Shot:
     away: float = 0.0              # the top has gone up this much further at the end, mm
     clear: float = 0.3             # how solid the car looks
     rides: bool = False            # the camera goes along with the car
+    glide: float = 1.2             # the camera takes so long to get there, s
+    sweep: float = 0.0             # the first shot of a film: the camera comes from so many degrees away
+    empty: bool = False            # the deck is not there yet
+    tags: tuple = ()
+
+
+@dataclass(frozen=True)
+class Tag:
+    """Words on the picture, with a line to a part."""
+    says: str
+    on: str                        # the part that takes them along, a name from `placed`
+    spot: tuple                    # mm from that part's own place
+    to: tuple                      # from there to the words, pixels to the right and down
+    after: float = 0.0             # they come so long after the start of the shot, s
 
 
 def storyboard(rolls: float, done: float, end: float) -> list:
@@ -54,14 +68,15 @@ def frames(shots: list, fps: int = FPS) -> list:
     out, was, away = [], None, 0.0
     for s in shots:
         n, to = round(s.lasts * fps), np.array([*s.look, s.span, s.turn, s.tip, s.clear, float(s.rides)], float)
-        was = to if was is None else was
+        was = to - [0, 0, 0, 0, s.sweep, 0, 0, 0] if was is None else was
         for i in range(n):
             u = i / max(n - 1, 1)
-            c = was + (to - was) * _ease(min(1.0, u * s.lasts / 1.2))
+            c = was + (to - was) * _ease(min(1.0, u * s.lasts / s.glide))
             v = max(0.0, (u - 0.6) / 0.4) if s.above else u               # the deck comes down first, and only then does the clock of the run start
-            out.append({"t": s.start + (s.stop - s.start) * v, "says": s.says, "above": s.above * (1 - min(1.0, u / 0.6) ** 2),
+            out.append({"t": s.start + (s.stop - s.start) * v, "says": s.says, "above": 5000.0 if s.empty else s.above * (1 - min(1.0, u / 0.6) ** 2),
                         "away": away + (s.away - away) * _ease(u), "look": c[:3], "span": round(float(c[3]), 2), "turn": round(float(c[4]), 3),
-                        "tip": round(float(c[5]), 3), "clear": round(float(c[6]), 3), "rides": float(c[7]), "fade": round(min(1.0, i / fps / 0.25), 3)})
+                        "tip": round(float(c[5]), 3), "clear": round(float(c[6]), 3), "rides": float(c[7]), "fade": round(min(1.0, i / fps / 0.25), 3),
+                        "tags": [(g, round(min(1.0, (i / fps - g.after) / 0.3), 3)) for g in s.tags if i / fps > g.after]})
         was, away = to, s.away
     return out
 
@@ -130,8 +145,8 @@ def times(run) -> tuple:
     return float(t[moving[0]]), float(t[moving[-1] + 1]), float(t[-1])
 
 
-def film(three_js: str, run, out: str, workers: int = 4, only=None, g=Car(), shapes=shapes, placed=placed, shots=None) -> int:
-    """Also used by car2_film.py, with its own shapes and shots."""
+def film(three_js: str, run, out: str, workers: int = 4, only=None, g=Car(), shapes=shapes, placed=placed, shots=None, sharp: float = 1.0) -> int:
+    """Also used by car2_film.py, with its own shapes and shots.  sharp: 1 draws 1280 by 720, 1.5 draws 1920 by 1080."""
     t, todo = run["t"], []
     U, half = upright(g.lean), math.radians(-g.lean) / 2
     uw, uy = math.cos(half), math.sin(half)
@@ -143,13 +158,15 @@ def film(three_js: str, run, out: str, workers: int = 4, only=None, g=Car(), sha
         q[:, 2] += f["above"]
         w, x, y, z = q[:, 3:].T.copy()
         q = np.column_stack([q[:, :3] @ U.T, uw * w - uy * y, uw * x + uy * z, uw * y + uy * w, uw * z - uy * x])
-        parts = {k: at(U @ np.array(move, float), U if turn is None else U @ turn) for k, (move, turn) in placed(g, now, f["away"]).items()}
+        where = placed(g, now, f["away"])
+        parts = {k: at(U @ np.array(move, float), U if turn is None else U @ turn) for k, (move, turn) in where.items()}
+        f["tags"] = [{"says": tag.says, "at": (U @ np.add(where[tag.on][0], tag.spot)).round(2).tolist(), "to": tag.to, "seen": seen} for tag, seen in f["tags"]]
         look = np.array(f["look"]) + [f["rides"] * now["car"], 0, 0]
         todo.append({**f, "look": (U @ look).round(2).tolist(), "n": len(todo), "cards": q.round(3).tolist(), "parts": parts})
     made = [{"names": [name for name in parts if name.rstrip("01") == k], "color": c, "glass": s, "xyz": np.array(x).round(3).ravel().tolist()}
             for k, (x, c, s) in shapes(g, len(run["thick"])).items()]
     a = math.radians(g.lean)
-    return shoot(three_js, todo, made, run["thick"], g.d, out, workers, table=-34 * math.sin(a) + (g.floor - 12) * math.cos(a), sheet=only is not None)
+    return shoot(three_js, todo, made, run["thick"], g.d, out, workers, table=-34 * math.sin(a) + (g.floor - 12) * math.cos(a), sheet=only is not None, sharp=sharp)
 
 
 if __name__ == "__main__":

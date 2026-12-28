@@ -218,9 +218,9 @@ window.draw=f=>{
 </script>"""
 
 SHOOT = """const {chromium}=require('playwright'),fs=require('fs');
-(async()=>{const [dir,part,of]=process.argv.slice(2);const all=JSON.parse(fs.readFileSync(dir+'/frames'+part+'.json'));
+(async()=>{const [dir,part,sharp]=process.argv.slice(2);const all=JSON.parse(fs.readFileSync(dir+'/frames'+part+'.json'));
 const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--allow-file-access-from-files']});
-const p=await b.newPage({viewport:{width:1280,height:720}});p.on('pageerror',e=>{console.error(String(e));process.exit(1)});
+const p=await b.newPage({viewport:{width:1280,height:720},deviceScaleFactor:+sharp||1});p.on('pageerror',e=>{console.error(String(e));process.exit(1)});
 await p.goto('file://'+dir+'/page.html');
 for(const f of all){await p.evaluate(f=>draw(f),f);await p.screenshot({path:dir+'/'+String(f.n).padStart(5,'0')+'.jpg',type:'jpeg',quality:93});}
 await b.close();})();"""
