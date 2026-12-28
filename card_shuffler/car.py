@@ -129,6 +129,7 @@ class CarRig:
     lift: float = 0.7              # s to lift the top off
     upto: str = "deck"             # or "slots"
     filled: int = 0                # every slot already holds a block this many cards thick: the end of a long deck, without the wait
+    ready: bool = False            # the cards stand in their slots already: only the gathering, without the wait
     feeder: dict = field(default_factory=dict)      # more for dealer.Rig: card_t, mu, strips, curl ...
 
     HOLD = 0.35                    # s after the drop, the plate behind the deck is let go
@@ -166,6 +167,10 @@ class CarRig:
         """The plate behind the deck cannot come closer than this (mm, in the car).  Here a finger holds it back during the drop."""
         return back if t < self.HOLD else None
 
+    def opens(self) -> tuple:
+        """(the joint on which the top opens, how far: mm.  For a hinge: thousandths of a radian)."""
+        return 'type="slide" axis="0 0 1"', self.g.d.card_z + 12
+
     def rollers(self) -> dict:
         """Name of a roller -> how far it turns when the pick roller turns so far."""
         d = self.g.d
@@ -177,7 +182,12 @@ class CarRig:
         heavy = '<inertial pos="0 0 0" mass="50" diaginertia="1 1 1"/>'
         f, zt, zr, W, z, hw = g.fin / 2, g.top, g.roof_foot, g.width, g.floor, hy + 1.0      # the tray is wider than what is above it: a card stood on its walls
         # the top: fins with roofs, and walls round them
-        top = [box(-f - 3, W + f + 3, s * hy, s * (hy + 3), zr, zt) for s in (-1, 1)]
+        wide, deep = getattr(g, "flare", (0, 0))                          # the walls lean outward at the top, for cards that come down askew
+        top = [box(-f - 3, W + f + 3, s * hy, s * (hy + 3), zr, zt - deep) for s in (-1, 1)]
+        if deep:
+            half, tilt = math.hypot(wide, deep) / 2, math.atan2(wide, deep)
+            top += [f'<geom type="box" size="{(W + 2 * f + 6) / 2 * MM} {0.5 * MM} {half * MM}" euler="{-s * tilt} 0 0" '
+                    f'pos="{W / 2 * MM} {s * (hy + wide / 2 + 0.5 / math.cos(tilt)) * MM} {(zt - deep / 2) * MM}"/>' for s in (-1, 1)]
         for i in range(g.slots + 1):
             x = i * g.pitch
             top.append(box(x - f, x + f, -hy, hy, z + 0.5, zt - (1 if i < g.slots else 0)))
@@ -188,7 +198,7 @@ class CarRig:
         fixed, moving = self.feeds(a)
         long = sum(thick) + 40
         fixed += [box(-3, long, s * hy, s * (hy + 3), -25, d.card_z + 6) for s in (-1, 1)]
-        moves = (f'<body name="top"><joint name="top" type="slide" axis="0 0 1"/>{"".join(top)}{heavy}'
+        moves = (f'<body name="top"><joint name="top" {self.opens()[0]}/>{"".join(top)}{heavy}'
                  f'<body name="car"><joint name="car" type="slide" axis="1 0 0"/>{"".join(fixed)}{heavy}{moving}</body></body>')
         # the tray: a floor and four walls
         tray = [box(-6, W + 6, -hw - 3, hw + 3, z - 3, z), box(-6, -3, -hw, hw, z, zr - 1), box(W + 3, W + 6, -hw, hw, z, zr - 1)]
@@ -221,12 +231,18 @@ class CarRig:
         for k, t in enumerate(thick):
             sim.qpos[adr[k]:adr[k] + 7] = [(x + t / 2) * MM, rng.uniform(-0.5, 0.5) * MM, (self.above + d.card_z / 2 + 0.03 + off + rng.uniform(0, 1)) * MM, 1, 0, 0, 0]
             x += t + 0.01
+        if self.ready:
+            foot = [i * g.pitch + g.fin / 2 + 0.1 for i in range(g.slots)]
+            for k, t in enumerate(thick):
+                sim.qpos[adr[k]:adr[k] + 3] = (foot[plan[k]] + t / 2) * MM, rng.uniform(-0.5, 0.5) * MM, (g.floor + d.card_z / 2 + off + 0.05) * MM
+                foot[plan[k]] += t + 0.01
         (cq, cv), (tq, tv), (wq, wv) = map(joint, ("car", "top", "weight"))
         spin = [(joint(name), turn) for name, turn in self.rollers().items()]
         back = x - path[0] + 2.0                                         # just behind the deck
         carried, speed, lean = {cv: body("car"), tv: body("top")}, {}, math.radians(g.lean)
         pulls = {cv: 9.81 * math.sin(lean), tv: 9.81 * math.cos(lean)}
-        stop, UP = wait + len(path) * dt, d.card_z + 12
+        stop, (joint_, UP) = wait + len(path) * dt, self.opens()
+        hinged = "hinge" in joint_
 
         def at(series, t):
             return float(series[min(max(int(round((t - wait) / dt)), 0), len(series) - 1)])
@@ -248,7 +264,9 @@ class CarRig:
                 for (q, v), one, two in (((cq, cv), at(path, t) * MM, at(path, t + dt) * MM), ((tq, tv), lifted(t) * MM, lifted(t + dt) * MM),
                                          *((at_, turn(2 * math.pi * b), turn(2 * math.pi * c)) for at_, turn in spin)):
                     sim.qpos[q], sim.qvel[v] = one, (two - one) / dt
-                    if v in carried:                                    # hold it up and push it, or what rides in it is weightless
+                    if hinged and v == tv:                              # hold it up, wherever it is
+                        sim.qfrc_applied[v] = sim.qfrc_bias[v]
+                    elif v in carried:                                  # hold it up and push it, or what rides in it is weightless
                         speed[v], push = sim.qvel[v], (sim.qvel[v] - speed.get(v, 0.0)) / dt
                         sim.qfrc_applied[v] = m.body_subtreemass[carried[v]] * (push + pulls[v])
                 sim.qfrc_applied[wv] = -self.band

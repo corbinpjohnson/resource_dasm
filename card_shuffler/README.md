@@ -564,6 +564,79 @@ What the simulation taught:
     python ring.py 100 0 run.npz                    # one full deck, about two minutes
     pytest test_shuffler.py -k "TestTheRing"        # twenty seconds
 
+## The car, version 3: a deck in five seconds
+
+[Film: car3.mp4](car3.mp4)
+
+Version 2 was too slow: 16 seconds of pushing for one pass, and a good shuffle takes two. Version 3 needs **less than 5 seconds** a pass, with the same five moving parts,
+used the same way: drop the deck in, scrub the car to and fro, lift the top off, take one deck.
+
+| 100 cards | Version 2 | Version 3 |
+|---|---|---|
+| Moving parts | 5 | 5 |
+| Pushing, one pass | 14.7 s | **4.6 s** (4.0 s hasty, 6.7 s gentle) |
+| The same, both pushed by the same quick hand | 6.8 s | 4.6 s |
+| From the drop to one finished deck | 17.7 s | **7.0** s |
+| A good shuffle: two passes, and about 3 s (a guess) to put the deck back in | about 38 s | about **17 s** |
+
+Where the time went:
+
+1. **The hand.** Version 2 was only ever pushed at 0.2 m/s. Now it is a scrub: two strokes a second, at 0.5 m/s.
+2. **Two rubbers on the roller.** The old roller ran idle for 60% of its round. The new one is bigger (80 mm across) and deals two cards in each turn. A pinion makes half a turn for each
+   slot, so the pinions are a third bigger, too, and easier to print.
+3. **Slots every 16 mm** instead of 24: 15 of them on the same length. The car moves a third less for each card.
+
+What the simulation taught, in the order it went wrong:
+
+- **Roofs have to cover the whole stack.** At this speed cards came down on top of the cards that were in the slot already. Now every roof is a long, steep funnel, and its mouth is only as wide as
+  the room that is always free. That took the lost cards from dozens to almost none.
+- **A bigger roller drops a card while the car moves less.** With 60 mm across, a card in the way down was laid on the roof for a moment, and the next one came down on its head.
+- **A jump in the model, not in the machine,** made whole decks fly off the wall. When the car turned round before the cam was done, the simulated roller jerked back for a ten-thousandth of a second. Version 2 never met it.
+- **The rubber may not be longer than a card's way out,** which is 59 mm. With 70 mm, what was left of it began to push the next card. That one left earlier, so even more was left for the one after it,
+  and so on until two came at once. Twenty long decks went well like that, and three of the next twenty were ruined. With 62 mm nothing drifts, not even with a new roller and a slow push.
+- **When the deck is dropped, only one card may fit into the gate.** The wall stood 0.4 mm behind the rubber, so with the roller at rest the gate was wider by that much. Sometimes the second card's
+  foot slipped in beside the first, and the roller threw the whole deck over: 6 small decks of 96. With 0.3 mm none of 96. With 0.2 mm more bowed cards got lost.
+- **A bowed deck is a spring.** The plate closes 16 mm before the first card now, so that the deck has come to rest.
+- **The lowest slot stays empty,** for a bowed card that follows the roller round and lands a slot too low.
+- **A card that goes down askew has to find its slot.** Thin cards, pushed slowly, sometimes came down two degrees askew, and the corner stood on the side wall of the slots. Half of such decks jammed. Now those
+  walls lean outward at the top, like a funnel.
+- **Tried and dropped:** slots every 12 mm (cards jam) and 14 mm (now and then), a hinged lid instead of lifting the top off (it tips the last cards over backwards), a chute under the gate (it holds
+  the cards when they have to give way), a sloping edge at the gate (two flat cards at once).
+
+**Results** (MuJoCo, final geometry):
+
+- 24 long decks, 2350 cards, with thick, thin and grippy sleeves, a worn and a brand-new roller, pushed at 0.15 to 0.8 m/s: no jam, no card lost, never two at once. Two faults: the last card of the
+  deck with the worn roller came a stroke late, and at 0.8 m/s two cards needed a second push, so that those after them went one slot further on than meant.
+- With the top off, 21 of them slid into one tidy deck. The two with grippy sleeves ended in the right order, but fanned by about 4 cm: tap them together. The last card with the worn roller fell over.
+- Turning round at every millimetre of a slot, at both ends, with thick cards: 832 cards, not one fault.
+- Any sleeve, over slots that already hold 11 or 12 cards: no fault. One run with grippy sleeves broke down in the calculation; in smaller steps of time it was perfect, like 23 others.
+
+**What it does not like:**
+
+- **Bowed cards.** Small decks, 252 cards each. Bowed by half a millimetre, 2 went wrong at full speed (late, stuck or in a wrong slot) and 1 at 0.3 m/s. Bowed by a whole one, 15 and 7, and another 8 and 3
+  times two came down together. So bend a deck like that flat first, and push it gently (7 seconds a pass).
+- **A worn roller.** The very last card then often needs another stroke or two: in 16 of 100 tiny decks. With a good one in none of 60.
+- **Frantic pushing.** At 0.65 m/s 2 of 312 cards came one slot late.
+- **Snatching the top off.** The highest slot sometimes holds just one card. If the top is lifted off in 0.7 s, that card can fall on its face in front of the deck: twice in 16 tries with the deck that
+  did it first. Lifted in 1.4 s: never in 16. (Tried shortly before the last changes, which do not touch this.)
+- **It takes some force.** By a rough estimate about 15 N (1.5 kg) uphill, half as much again as version 2, with short peaks of 30 to 40 N as the rubber takes hold of a card. Hold the stand with the other hand.
+
+| 100 cards | Neighbours together | Runs | Likeliest follower guessed | Chance to move from any tenth of the deck to any other |
+|---|---|---|---|---|
+| one pass, and cut | 5.9% | 45.4 +- 1.4 | 8.1% | 7 to 13% |
+| **two passes, and cut** | 5.4% | 51.2 +- 2.0 | 3.5% | 10 to 11% |
+| three passes, and cut | 1.9% | 50.5 +- 3.1 | 1.5% | 10% |
+| a random order | 2.0% | 50.5 +- 2.9 | 1.5% | 10% |
+
+(3000 shuffles each, on paper.) Two passes leave about five pairs of neighbours together, where chance leaves two. A third pass removes that. Between two passes cut the deck, or turn it round:
+one is as good as the other, and without either the front card stays in front.
+
+**Status: a simulated concept, not ready to print,** just like version 2: the tongues, the finger on the cam, the catch, bearings and snap fits are not designed yet. It is 425 mm long, 132 mm deep and 377 mm
+high with the car at the far end. The tray still fits a 256 mm printer. The rails are 444 mm long and need a joint.
+
+    python car3.py 100 1 run.npz                         # one whole cycle, about two minutes
+    pytest test_shuffler.py -k "ThirdCar"                # its tests, about five minutes
+
 ## The car, version 2: five moving parts
 
 [Film: car2.mp4](car2.mp4)

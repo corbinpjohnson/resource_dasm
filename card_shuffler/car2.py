@@ -33,6 +33,7 @@ Usage:  python car2.py [cards] [seed] [run.npz]
 
 from __future__ import annotations
 
+import itertools
 import math
 import random
 from dataclasses import dataclass, field
@@ -55,10 +56,12 @@ class Car2:
     top: float = -42.0             # of the slots, well under the car: see back
     # the car
     gate: float = 0.60             # one sleeved card goes through
+    foot: float = 8.0              # that wall ends so far above the roller's axle
     slick: float = 0.15            # friction of the wall in front of the deck: smooth tape
     roller: float = 22.0           # mm, radius
     axle: float = 8.0              # its middle is this far above the floor under the deck
     grip: float = 54.0             # the roller is so wide: narrower than a card, so that the shelf (see CarRig2.more) fits beside it
+    arcs: int = 1                  # so many rubbers on its round, and as many notches in its shaft.  "A turn" below means from one of them to the next (car3.py has two)
     rubber: float = 56.0           # mm of its round.  It has to push a card on until the card's tail is out from between the deck and the wall
     proud: float = 0.4             # the rubber stands this far out of the wall.  At 0.6 it levered the deck over when rolled fast
     spare: float = 3.0             # mm.  A card that waits for the next slot keeps its foot so far above the slots, see back
@@ -79,7 +82,7 @@ class Car2:
     @property
     def part(self) -> float:
         """The part of a turn in which the roller pushes."""
-        return self.rubber / (2 * math.pi * self.roller)
+        return self.arcs * self.rubber / (2 * math.pi * self.roller)
 
     @property
     def trip(self) -> tuple:
@@ -89,7 +92,7 @@ class Car2:
     @property
     def pinion(self) -> float:
         """Its pitch radius, mm."""
-        return self.pitch / (2 * math.pi)
+        return self.arcs * self.pitch / (2 * math.pi)
 
     @property
     def fast(self) -> float:
@@ -133,9 +136,14 @@ class Car2:
         return ((self.ahead + self.back - self.rack_down) / self.pitch) % 1.0
 
     @property
+    def post(self) -> float:
+        """It holds the plate while the wall of the car is below this place: from here on uphill the plate is closed, even if the car is empty."""
+        return self.rack
+
+    @property
     def home(self) -> float:
-        """The car is parked here, and a post holds the plate open: drop the deck in."""
-        return self.rack - self.bay
+        """The car is parked here, and the post holds the plate open: drop the deck in."""
+        return self.post - self.bay
 
     @property
     def ends(self) -> tuple:
@@ -253,7 +261,7 @@ def roll(g: Car2, hand: Hand2, at: list, dt: float, **roller) -> tuple:
         k = np.arange(j, min(j + 3 * n, len(turned)))
         s = (k - j) / n                                                  # from rest, and then on at a steady speed if it has farther to go
         by_cam = count[j] + first + (last - first) * np.where(s < 1, s * s, 4 * s - 3)
-        turned[k] = np.minimum(turned[k], np.maximum(by_cam, np.where(k < end, pushed[k], 0.0)))
+        turned[k] = np.minimum(turned[k], np.maximum(by_cam, pushed[np.minimum(k, end - 1)]))      # never back from where the pinion had it
     return np.concatenate(xs), turned
 
 
@@ -272,6 +280,8 @@ class CarRig2(CarRig):
 
     def drive(self, rng, dt):
         g = self.g
+        if self.ready:
+            return dealt(g, self.hand.turns(g, rng), self.n)[0], np.array([g.home]), np.array([g.parked])
         at = [g.rack, *(self.turns or []), *(x for x, _ in zip(self.hand.turns(g, rng), range(60)))]
         at = [at[0]] + [b for a, b, c in zip(at, at[1:], at[2:]) if (b - a) * (c - b) < 0]      # where it really turns
         plan, at = dealt(g, iter(at[1:]), self.n, **self.roller)
@@ -291,17 +301,17 @@ class CarRig2(CarRig):
         return max(self.STOP, self.g.home + self.g.bay - car)
 
     def rollers(self):
-        return {"pick": lambda a: a}
+        return {"pick": lambda a: a / self.g.arcs}
 
     def feeds(self, a):
         g, hy, box, top = self.g, a.d.card_y / 2 + 1, a._box, a.d.card_z + 6
         tape = f'friction="{g.slick} 0.001 0.0001" priority="1"'
-        foot = g.axle + 8                                               # of the wall in front of the deck, over the roller
+        foot = g.axle + g.foot                                          # of the wall in front of the deck, over the roller
         fixed = [box(g.gate, self.n * a.card_t + 30, -hy, hy, self.guide, 0), box(g.gate, g.gate + 2, -hy, hy, self.guide, 0),
                  box(-g.proud - 1.7, -g.proud, -hy, hy, foot, top, tape)]
         rods, r0, many = "", 2.5, math.ceil(g.rubber / 1.8)
-        for i in range(many + 1):                                       # the rubber: thin rods round the arc
-            t = 2 * math.pi * g.part * i / many
+        for i, arc in itertools.product(range(many + 1), range(g.arcs)):  # the rubber: thin rods round the arc
+            t = 2 * math.pi * g.part * i / many / g.arcs + 2 * math.pi * arc / g.arcs
             s = g.rubber * i / many
             low = (g.proud + 0.2) * max(1 - s / g.ease, 0)
             rods += (f'<geom type="cylinder" size="{r0*1e-3} {g.grip/2*1e-3}" pos="{(g.roller-low-r0)*math.cos(t)*1e-3} 0 {(g.roller-low-r0)*math.sin(t)*1e-3}" '

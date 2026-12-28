@@ -20,9 +20,10 @@ Read top to bottom, these follow a deck through the machine:
    15. the row: one deck in and one deck out, with four feeders at once
    16. the car: roll it over the slots, lift the top off, take one deck
    17. the car, version 2: the same with five moving parts
+   18. the car, version 3: still five, and three times as fast
 
 Run with:  pytest test_shuffler.py                   (about an hour on 4 cores)
-           pytest test_shuffler.py -k "Mixes or OnPaper or SecondCarsParts or DealersDrive or TheSlide or RingsMotion"
+           pytest test_shuffler.py -k "Mixes or OnPaper or CarsParts or DealersDrive or TheSlide or RingsMotion"
                                                        (15 seconds: the newer machines on paper, no physics)
 """
 
@@ -2343,6 +2344,27 @@ def parts2():
     return {k: v[0] for k, v in solids().items()}
 
 
+def collisions(g, parts, car) -> list:
+    """The pairs of parts that share some room when the car is there (a place in mm, or a word)."""
+    from car2_film import placed
+    x = {"parked": g.home, "at the first tooth": g.rack + 0.7}.get(car, car)
+    now = dict(car=x, turned=max(g.parked, 1 + (x - g.ahead) / g.pitch), top=0, weight=max(20.0, g.home + g.bay - x))
+    at = {}
+    for name, (move, turn) in placed(g, now, 0).items():
+        s = parts[name]
+        if turn is not None and name != "band":
+            s = s.rotate((0, 0, 0), (0, 1, 0), math.degrees(math.atan2(turn[0, 2], turn[0, 0])))
+        at[name] = s.translate(tuple(map(float, move)))
+    one_piece, moving = {"top", "rails", "racks"}, {"car", "pick", "up", "down", "plate"}
+    touching = []
+    for a, b in itertools.combinations(at, 2):
+        if {a, b} & moving and "band" not in (a, b) and not {a, b} <= one_piece:
+            shared = at[a].intersect(at[b])
+            if shared.vals() and shared.val().Volume() >= 0.05:
+                touching.append((a, b))
+    return touching
+
+
 class TestTheSecondCarsParts:
     """The physics engine lets driven parts pass through each other.  So their shapes are checked here."""
     G = Car2()
@@ -2365,19 +2387,7 @@ class TestTheSecondCarsParts:
     @pytest.mark.parametrize("car", ["parked", "at the first tooth", 13.0, 20.0, 27.0, 33.0, 111.5, 240.0])
     def test_no_part_runs_into_another(self, parts2, car):
         """It did: the roller swept through the shelf that holds a dropped deck, and it scraped the wall in front of the deck."""
-        g = self.G
-        x = {"parked": g.home, "at the first tooth": g.rack + 0.7}.get(car, car)
-        at = {}
-        for name, (move, turn) in self.where(x, max(g.parked, 1 + (x - g.ahead) / g.pitch)).items():
-            s = parts2[name]
-            if turn is not None and name != "band":
-                s = s.rotate((0, 0, 0), (0, 1, 0), math.degrees(math.atan2(turn[0, 2], turn[0, 0])))
-            at[name] = s.translate(tuple(map(float, move)))
-        one_piece, moving = {"top", "rails", "racks"}, {"car", "pick", "up", "down", "plate"}
-        for a, b in itertools.combinations(at, 2):
-            if {a, b} & moving and "band" not in (a, b) and not {a, b} <= one_piece:
-                shared = at[a].intersect(at[b])
-                assert not shared.vals() or shared.val().Volume() < 0.05, (a, b)
+        assert collisions(self.G, parts2, car) == []
 
     def test_the_car_is_drawn_wide_enough_for_the_cards(self, parts2):
         """Once it was drawn 26 mm too narrow, for cards standing on their short edges.  The physics had it right."""
@@ -2513,3 +2523,223 @@ class TestTheSecondCarsFilm:
     def test_the_captions_fit_the_picture(self):
         from car2_film import storyboard
         assert all(len(s.says) < 78 for s in storyboard(self.run()))
+
+
+# ------------------------------------------------------- 18. the car, version 3
+from car3 import Car3, CarRig3, Hand3             # noqa: E402
+
+
+def seconds(g, hand, cards=100) -> float:
+    """How long the car is pushed until the last card is out, on average."""
+    from car2 import roll as roll2
+    ways = [dealt2(g, hand.turns(g, random.Random(s)), cards)[1] for s in range(20)]
+    return float(np.mean([len(roll2(g, hand, at, 1e-3)[0]) / 1000 for at in ways]))
+
+
+class TestTheThirdCarOnPaper:
+    """Version 2 was too slow.  Same parts, but two cards for each round of the roller, and a slot every 16 mm."""
+    G, DECK = Car3(), list(range(100))
+
+    def test_a_deck_takes_less_than_five_seconds(self):
+        assert seconds(self.G, Hand3()) < 5.0
+        assert seconds(Car2(), Hand2()) > 3 * seconds(self.G, Hand3())
+
+    def test_only_part_of_that_is_the_quicker_hand(self):
+        """With the same hand, too, it is much faster than version 2."""
+        hand = Hand2(speed=0.4, pull=6.0)
+        assert seconds(self.G, replace(hand, near=4.5)) < 0.75 * seconds(Car2(), hand)
+
+    def test_a_pinion_makes_half_a_turn_for_each_slot(self):
+        """So it is bigger than that of version 2, though the slots are closer together."""
+        assert math.pi * self.G.pinion == pytest.approx(self.G.pitch)
+        assert self.G.pinion > 1.3 * Car2().pinion
+
+    def test_the_roller_no_longer_idles_for_most_of_its_round(self):
+        assert Car2().part < 0.41 and self.G.part > 0.49
+
+    def test_the_roller_rests_between_two_cards_when_the_car_is_parked(self):
+        g, rng = self.G, random.Random(4)
+        for _ in range(50):
+            d = Drive(g, g.rack, g.parked)
+            for x in [*(rng.uniform(*g.ends) for _ in range(5)), g.ends[1], g.home]:
+                d.roll(x)
+            assert d.turned % 1.0 == pytest.approx(g.parked)
+        assert g.trip[1] < g.parked < 1.0
+
+    def test_a_card_that_has_to_wait_keeps_its_foot_above_the_slots(self):
+        assert self.G.fast * self.G.back / 2 < -self.G.top
+
+    def test_the_lowest_slot_gets_no_cards_of_its_own(self):
+        """It is there for a bowed card that lands a slot too low."""
+        g = self.G
+        used = {s for seed in range(200) for s in dealt2(g, Hand3().turns(g, random.Random(seed)), 100)[0]}
+        assert used == set(range(1, g.slots))
+
+    def test_the_roofs_cover_the_whole_stack_in_all_but_one_or_two_decks_of_a_hundred(self):
+        g = self.G
+        most = [max(np.bincount(dealt2(g, Hand3().turns(g, random.Random(s)), 100)[0])) for s in range(1000)]
+        assert np.mean(np.array(most) > g.full()) < 0.02 and max(most) <= g.full() + 3
+
+    def test_two_passes_come_near_to_chance(self):
+        """By chance 2 % of the cards keep their neighbour.  After one pass 5 %, but those are easy to guess."""
+        decks = [car2_shuffle(self.DECK, self.G, random.Random(s), 2, Hand3()) for s in range(1500)]
+        assert np.mean([together(d) for d in decks]) < 0.06
+        tenth, after = np.zeros((10, 10)), np.zeros((100, 100))
+        for d in decks:
+            np.add.at(tenth, (np.array(d) // 10, np.arange(100) // 10), 1 / 1500 / 10)
+            np.add.at(after, (d[:-1], d[1:]), 1 / 1500)
+        assert 0.07 < tenth.min() and tenth.max() < 0.14                           # chance: 0.10
+        assert after.max(1).mean() < 0.045                                         # the likeliest card after another: chance 0.018
+
+
+@pytest.fixture(scope="module")
+def parts3():
+    from car3_film import solids
+    return {k: v[0] for k, v in solids().items()}
+
+
+class TestTheThirdCarsParts:
+    """Their shapes are those of version 2, with other sizes."""
+    G = Car3()
+
+    def test_there_are_still_five_moving_parts(self):
+        from car3_film import placed
+        a, b = (placed(self.G, dict(car=x, turned=x / 16, top=0, weight=20.0 + x / 10), 0) for x in (30.0, 50.0))
+        assert {k for k in a if not np.allclose(a[k][0], b[k][0])} == {"car", "pick", "up", "down", "plate", "band"}
+
+    @pytest.mark.parametrize("car", ["parked", "at the first tooth", 30.0, 37.0, 43.0, 49.0, 111.5, 240.0])
+    def test_no_part_runs_into_another(self, parts3, car):
+        """The bigger roller scraped the foot of the wall in front of the deck, which now ends higher.  The physics did not notice."""
+        assert collisions(self.G, parts3, car) == []
+
+    def test_the_tray_still_fits_a_256_mm_printer(self):
+        assert self.G.width + 12 < 256
+
+
+@pytest.fixture(scope="module")
+def scrubbed():
+    return CarRig3(n=30, seed=4).run()
+
+
+class TestTheThirdCarInThePhysicsEngine:
+    @staticmethod
+    def run(n=24, **how):
+        """A small deck, in a bay that is no bigger than it needs."""
+        g = replace(how.pop("g", Car3()), bay=0.63 * n + 4)
+        return CarRig3(**{"g": g, "n": n, "seed": 1, "upto": "slots", **how}).run()
+
+    def test_every_card_comes_out_singly_and_stands_in_the_slot_the_paper_model_says(self, scrubbed):
+        assert scrubbed.clean and scrubbed.slot == scrubbed.plan
+
+    def test_with_the_top_off_they_slide_together_into_one_deck(self, scrubbed):
+        assert scrubbed.one_deck and scrubbed.final[0] == scrubbed.order
+
+    @pytest.mark.parametrize("speed", [0.15, 0.3, 0.65])
+    def test_from_a_gentle_push_to_a_hasty_one(self, speed):
+        assert self.run(filled=6, hand=Hand3(speed=speed)).clean
+
+    @pytest.mark.parametrize("sleeves", [{}, dict(card_t=0.52), dict(card_t=0.63), dict(mu=0.35), dict(mu=0.15), dict(rubber=0.6)],
+                             ids=["normal", "thin", "thick", "grippy", "slick", "worn roller"])
+    def test_other_sleeves_over_slots_that_are_nearly_full(self, sleeves):
+        """In smaller steps of time than usual: with the usual ones the calculation for the grippy sleeves broke down."""
+        assert self.run(filled=11, feeder=sleeves, timestep=6.25e-5).clean
+
+    @pytest.mark.parametrize("late", [0.0, 4.0, 8.0, 12.0])
+    def test_you_may_turn_round_anywhere(self, late):
+        """Eight times at each end, always at the same place of a slot, with thick cards."""
+        assert self.run(filled=5, feeder=dict(card_t=0.63), turns=[128 + late, 48 + late] * 8).clean
+
+    @pytest.mark.parametrize("curl, mixed", [(1, False), (-1, False), (1, True)], ids=["towards the roller", "away from it", "mixed"])
+    def test_bowed_cards_are_the_weak_spot_that_is_left(self, curl, mixed):
+        """Bowed by a millimetre, and pushed gently, at 0.3 m/s.  Of 252 such cards 7 came late, got stuck or went into a wrong slot; at full speed 15."""
+        decks = [self.run(n=14, seed=s, filled=6, hand=Hand3(speed=0.3), feeder=dict(strips=5, curl=curl, curl_mixed=mixed)) for s in (1, 2, 3, 4)]
+        assert sum(len(d.missed) for d in decks) <= 5                              # of 56
+
+    def test_with_a_worn_roller_only_the_last_card_may_need_another_stroke(self):
+        """It has only the light plate behind it, not a deck.  With a good roller it needs none."""
+        tiny = [dict(n=3 + s % 5, seed=s, filled=5) for s in range(45, 60)]
+        assert all(self.run(**deck).clean for deck in tiny)
+        worn = [self.run(**deck, feeder=dict(rubber=0.6)) for deck in tiny]
+        assert all(d.missed in ([], [d.n - 1]) and len(d.out) == d.n for d in worn)
+        assert 0 < sum(bool(d.missed) for d in worn) < 5
+
+
+class TestWhatTheThirdCarTaught:
+    """Each of these was wrong once."""
+    run = staticmethod(TestTheThirdCarInThePhysicsEngine.run)
+
+    def test_the_motion_of_the_roller_must_not_jump(self):
+        """A mistake in the model, not in the machine: when the car turned round before the cam was done, the roller jerked back
+        for a ten-thousandth of a second, and the whole deck flew off the wall."""
+        for seed in range(10):
+            _, _, turned = CarRig3(n=100, seed=seed).drive(random.Random(seed), 1.25e-4)
+            step = np.diff(turned)
+            assert step.min() > -1e-9 and step.max() < 0.02
+
+    def test_a_short_roof_let_cards_come_down_on_the_stack(self):
+        """With the mouth and roof of version 2, made smaller in proportion."""
+        short = Car3(mouth=9.5, roof=18.0)
+        assert not all(self.run(g=short, filled=11, seed=s).clean for s in (1, 2, 3))
+
+    @pytest.mark.parametrize("sleeve", [0.52, 0.58, 0.63], ids=["thin", "normal", "thick"])
+    def test_when_the_deck_is_dropped_only_one_card_fits_into_the_gate(self, sleeve):
+        """While the roller rests, the gate is wider by as much as the wall stands behind the rubber.  With 0.4 mm, as in version 2, the second
+        card had next to no floor under its foot.  Sometimes the foot slipped in beside the first card, and the roller threw the whole deck
+        over: 6 small decks of 96.  With 0.3 mm none of 96."""
+        def floor_under_the_second_card(g):
+            return 2 * sleeve - (g.gate + g.proud)
+        assert floor_under_the_second_card(Car3()) > 0.12
+        assert floor_under_the_second_card(Car3(proud=0.4)) < floor_under_the_second_card(Car3()) - 0.09
+        for seed in range(4):
+            assert self.run(n=16, seed=seed, filled=4, feeder=dict(card_t=sleeve)).clean
+
+    @staticmethod
+    def drift(rubber):
+        """How much earlier (in turns of the roller) the 15th to 19th card leave than the first four.  Pushed slowly, as nothing slips then."""
+        res = CarRig3(g=Car3(rubber=rubber, bay=27.0), n=36, seed=1, upto="slots", hand=Hand3(speed=0.15)).run()
+        left = [res.out[k][0] - k for k in range(19)]
+        return np.mean(left[:4]) - np.mean(left[14:])
+
+    def test_with_a_long_rubber_each_card_left_a_little_earlier_until_two_came_at_once(self):
+        """What is left of the rubber when a card is out begins to push the next card.  That one leaves earlier, and even more is left for the
+        one after it.  70 mm seemed fine in 20 decks, and in the next 20 it ruined three."""
+        g = Car3()
+        way_out = g.d.card_z - g.axle                                              # then the card has left the roller
+        assert g.rubber < way_out + 4 < 70
+        assert abs(self.drift(g.rubber)) < 0.05
+        assert self.drift(70.0) > 0.5
+
+    def test_a_card_that_comes_down_askew_must_find_its_slot(self):
+        """Thin sleeves, pushed slowly: now and then a card goes down two degrees askew, and its corner stood on the side wall of the slots.
+        Half of such decks jammed.  Now those walls lean outward at the top.  This is the start of a deck whose third card did it."""
+        class FirstTurns(CarRig3):
+            def drive(self, rng, dt):
+                plan, path, turned = super().drive(rng, dt)
+                end = int(np.argmax(turned > 4.9))
+                return plan, path[:end], turned[:end]
+
+        def on_time(g):
+            out = FirstTurns(g=g, n=100, seed=24, upto="slots", feeder=dict(card_t=0.52), hand=Hand3(speed=0.15)).run().out
+            return [k for k in range(4) if k in out and out[k][0] < k + 2]
+        assert on_time(Car3()) == [0, 1, 2, 3]
+        assert 2 not in on_time(Car3(flare=(0, 0)))
+
+
+class TestTheThirdCarsFilm:
+    def run(self):
+        t = np.linspace(0, 7.5, 1601)
+        return dict(t=t, car=np.interp(t, [0, 0.5, 1.2, 1.8, 5.4], [-75, -75, 200, 40, 230]))
+
+    def test_everything_from_the_first_push_to_the_finished_deck_is_at_full_speed_without_a_cut(self):
+        from car3_film import storyboard
+        a, b = [s for s in storyboard(self.run()) if "full speed" in s.says.lower()]
+        assert a.stop == b.start and all(s.stop - s.start == pytest.approx(s.lasts) for s in (a, b))
+
+    def test_the_way_back_is_shown_from_the_moment_the_car_turns_round(self):
+        from car3_film import storyboard
+        shot = next(s for s in storyboard(self.run()) if "Pull back" in s.says)
+        assert shot.start < 1.2 < shot.stop
+
+    def test_the_captions_fit_the_picture(self):
+        from car3_film import storyboard
+        assert all(len(s.says) < 80 for s in storyboard(self.run()))
