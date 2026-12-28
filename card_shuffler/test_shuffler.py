@@ -21,9 +21,10 @@ Read top to bottom, these follow a deck through the machine:
    16. the car: roll it over the slots, lift the top off, take one deck
    17. the car, version 2: the same with five moving parts
    18. the car, version 3: still five, and three times as fast
+   19. the same starting order again and again: does the car always make the same shuffle?
 
 Run with:  pytest test_shuffler.py                   (about an hour on 4 cores)
-           pytest test_shuffler.py -k "Mixes or OnPaper or CarsParts or DealersDrive or TheSlide or RingsMotion"
+           pytest test_shuffler.py -k "Mixes or OnPaper or SameStart or CarsParts or DealersDrive or TheSlide or RingsMotion"
                                                        (15 seconds: the newer machines on paper, no physics)
 """
 
@@ -2743,3 +2744,79 @@ class TestTheThirdCarsFilm:
     def test_the_captions_fit_the_picture(self):
         from car3_film import storyboard
         assert all(len(s.says) < 80 for s in storyboard(self.run()))
+
+
+# ------------------------------------------------------- 19. the same starting order again and again
+import randomness                                                                   # noqa: E402
+from randomness import BY_CHANCE, Habit, alike, chance, front_guess, of_a_kind, session, shared   # noqa: E402
+
+
+class TestHowAlikeTwoShufflesAre:
+    """The yardstick: of the 99 pairs of neighbours in one deck, how many are neighbours in the other?"""
+
+    def test_the_same_deck_shares_all_of_them(self):
+        assert shared(list(range(100)), list(range(100))) == 99
+
+    def test_neither_a_cut_nor_turning_the_deck_round_can_hide_that_two_decks_are_alike(self):
+        deck = chance(1)
+        assert shared(deck, deck[::-1]) == 99
+        assert shared(deck, deck[30:] + deck[:30]) == 98
+
+    def test_two_random_decks_share_two(self):
+        assert alike([chance(s) for s in range(4000)]) == pytest.approx(BY_CHANCE, abs=0.15)
+
+
+class TestTheSameStartAgainAndAgain:
+    """"It looks like it will come up with a very similar shuffle each time."  Every shuffle here starts from the same order."""
+
+    @staticmethod
+    def decks(passes, wobble, cuts, many=600):
+        return [session(s, passes, wobble, cuts) for s in range(many)]
+
+    def test_true_for_a_hand_that_always_turns_round_at_the_same_place(self):
+        """The machine itself adds no chance at all.  However many passes, it is the very same deck."""
+        for passes in (1, 2, 3):
+            assert len({tuple(d) for d in self.decks(passes, 0.0, cuts=False, many=20)}) == 1
+
+    def test_true_for_a_single_pass(self):
+        """The front card always stays in front, and the decks share four times as many neighbours as by chance, though the hand varies by 1 cm."""
+        decks = self.decks(1, 10.0, cuts=False)
+        assert front_guess(decks) == 1.0
+        assert alike(decks) > 4 * BY_CHANCE
+
+    def test_wrong_for_two_passes_with_a_hand_that_varies_by_a_centimetre(self):
+        assert alike(self.decks(2, 10.0, cuts=False)) < 3.0
+
+    def test_a_cut_before_each_pass_helps_even_a_hand_like_clockwork(self):
+        """Two passes come near to chance, and three can not be told from it."""
+        assert alike(self.decks(2, 0.0, cuts=True)) < 6.0
+        assert alike(self.decks(3, 0.0, cuts=True, many=2000)) == pytest.approx(BY_CHANCE, abs=0.6)
+
+    def test_then_nobody_can_guess_the_front_card(self):
+        by_chance = front_guess([chance(s) for s in range(600)])
+        for wobble in (0.0, 10.0):
+            assert front_guess(self.decks(3, wobble, cuts=True)) < by_chance + 0.02
+
+    def test_and_cards_of_a_kind_that_lay_together_are_spread_like_by_chance(self):
+        """40 of 100: four in the first ten, give or take one and a half."""
+        for wobble in (0.0, 10.0):
+            mean, sd = of_a_kind(self.decks(3, wobble, cuts=True))
+            assert mean == pytest.approx(4.0, abs=0.35) and sd == pytest.approx(1.5, abs=0.4)
+
+    def test_without_a_cut_two_passes_still_favour_some_cards(self):
+        mean, _ = of_a_kind(self.decks(2, 10.0, cuts=False))
+        assert mean < 3.5
+
+    def test_the_physics_engine_deals_the_order_that_this_study_reckons_with(self):
+        """On paper a deck follows from the slots alone: slot by slot, and in each slot in the order in which the cards came."""
+        run = CarRig3(g=replace(Car3(), bay=20.0), n=24, seed=5, upto="slots", hand=Habit(wobble=10.0)).run()
+        assert run.clean and run.order == sorted(range(24), key=lambda card: run.plan[card])
+
+
+class TestTheStudy:
+    def test_it_covers_every_way_and_every_hand_and_makes_a_table_and_a_picture(self, tmp_path):
+        found = randomness.study(many=4)
+        assert set(found) == {(None, 0.0)} | {(way, w) for way in randomness.WAYS for w in randomness.WOBBLES}
+        assert "| 0 mm | 2 x, no cut | 99.0 | 100% |" in randomness.table(found)
+        randomness.picture(found, str(tmp_path / "out.png"))
+        assert (tmp_path / "out.png").stat().st_size > 50_000

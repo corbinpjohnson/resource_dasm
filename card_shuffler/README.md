@@ -577,7 +577,7 @@ used the same way: drop the deck in, scrub the car to and fro, lift the top off,
 | Pushing, one pass | 14.7 s | **4.6 s** (4.0 s hasty, 6.7 s gentle) |
 | The same, both pushed by the same quick hand | 6.8 s | 4.6 s |
 | From the drop to one finished deck | 17.7 s | **7.0** s |
-| A good shuffle: two passes, and about 3 s (a guess) to put the deck back in | about 38 s | about **17 s** |
+| A good shuffle: two passes, cut before each, and about 3 s (a guess) to put the deck back in | about 38 s | about **17 s** |
 
 Where the time went:
 
@@ -628,14 +628,42 @@ What the simulation taught, in the order it went wrong:
 | three passes, and cut | 1.9% | 50.5 +- 3.1 | 1.5% | 10% |
 | a random order | 2.0% | 50.5 +- 2.9 | 1.5% | 10% |
 
-(3000 shuffles each, on paper.) Two passes leave about five pairs of neighbours together, where chance leaves two. A third pass removes that. Between two passes cut the deck, or turn it round:
-one is as good as the other, and without either the front card stays in front.
+(3000 shuffles each, on paper.) Two passes leave about five pairs of neighbours together, where chance leaves two. A third pass removes that. **All this takes it for granted that you turn the
+car round at irregular places,** anywhere in the last 7 cm. The next section shows what happens if you do not, and why the deck should be cut before each pass.
 
 **Status: a simulated concept, not ready to print,** just like version 2: the tongues, the finger on the cam, the catch, bearings and snap fits are not designed yet. It is 425 mm long, 132 mm deep and 377 mm
 high with the car at the far end. The tray still fits a 256 mm printer. The rails are 444 mm long and need a joint.
 
     python car3.py 100 1 run.npz                         # one whole cycle, about two minutes
     pytest test_shuffler.py -k "ThirdCar"                # its tests, about five minutes
+
+## Is it the same shuffle every time?
+
+If the deck always starts in the same order, does version 3 always end with nearly the same shuffle? It looks like it, and **for a single pass that is true.** The machine adds no chance of its own: the slot of every
+card follows from the places where you turn the car round. (Twelve long decks in the physics engine ended card by card in the order that this simple rule gives.) All the chance comes from your hands.
+
+![randomness](randomness.png)
+
+Two shuffles from the same start, compared by their neighbours: of the 99 pairs of cards that lie next to each other after one, how many do so after the other? By chance 2.
+
+| How much your turning place varies | 1 pass | 2 passes, no cut | 3 passes, no cut | 2 passes, cut before each | 3 passes, cut before each |
+|---|---|---|---|---|---|
+| not at all | 99 | **99** | **99** | 4.6 | 2.5 |
+| 1 mm | 68 | 54 | 48 | 4.1 | 2.4 |
+| 2 mm | 37 | 12 | 4.8 | 3.2 | 2.1 |
+| 5 mm | 17 | 3.5 | 2.1 | 2.5 | 2.0 |
+| 10 mm | 10 | 2.5 | 2.0 | 2.3 | 2.0 |
+| 20 mm | 7 | 2.2 | 2.0 | 2.2 | 1.9 |
+
+(Standard deviation; 2400 shuffles for each number, on average over eight habitual turning places. A cut is about in the middle, up to 10 cards off.)
+
+- **One pass is not a shuffle to play with.** Without a cut the front card always stays in front, and 40 cards of a kind that lay in front leave 6 or 7 in the first ten instead of 4.
+- **A hand like clockwork, such as one that always bangs into the end of the rails, makes the very same deck each time,** however many passes. How regular a real hand is, was not measured.
+- **The cure is a cut before each pass.** After two passes the front card can not be guessed any better than by chance. Cards of a kind are spread evenly on average, but still a bit more in clumps than by chance
+  (4.1 +- 2.1 of 40 in the first ten; chance: 4.0 +- 1.5). After three passes none of these measures can be told from chance, except for a small rest with a hand like clockwork.
+- That is not a proof that every order is equally likely. It can not be: a few turning places and cuts do not hold enough chance to reach every order of 100 cards.
+
+`python randomness.py` prints the whole table and draws the picture, in less than a minute. Its tests are section 19 of `test_shuffler.py`.
 
 ## The car, version 2: five moving parts
 
