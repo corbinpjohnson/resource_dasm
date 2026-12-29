@@ -1,0 +1,398 @@
+"""The wheel (draft)."""
+from __future__ import annotations
+
+import itertools
+import math
+import random
+import sys
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from dealer import MM, Dealer, Rig
+
+TAU = 2 * math.pi
+
+
+@dataclass(frozen=True)
+class Wheel:
+    # the wheel.  Angles in degrees, counter-clockwise from the right; it turns counter-clockwise to deal, back to pour
+    slots: int = 14
+    hub: float = 23.0
+    rim: float = 91.5
+    fin: float = 0.84
+    # the feeder on top: card, gate, roller as in car5.py.  Its frame: z up along the card, x from the roller into the deck
+    at: float = 70.0              # the cards come down on this radius
+    floor: float = 108.5           # their feet stand so far from the axle
+    gate: float = 0.82             # from the guard to the far edge
+    bevel: tuple = (2.0, 2.0)      # that edge slopes: so far back, so far down
+    low: float = 4.0               # guard and plate hold the deck along two lines, from the floor up to here ...
+    high: float = 54.0             # ... and from here to the top, so that a bowed deck may keep its bow
+    hollow: float = 3.0            # between them the guard stands back
+    slick: float = 0.15            # the tape they are covered with
+    ease: float = 10.0             # mm, the rubber begins with a ramp
+    roller: float = 18.0           # it hands the front card to the puller
+    axle: float = 4.0
+    grip: float = 40.0
+    rubber: float = 30.0
+    poke: float = 0.6              # it can reach so far through the guard
+    puller: float = 6.0            # the roller under the gate; it turns all the time
+    nip: float = -9.5              # height of its axle
+    faster: float = 1.2            # its surface, compared with the first roller's
+    room: float = -0.1             # it stands so far behind the back of a card that touches the guard
+    shoe: float = 3.0              # a slick round shoe on a spring presses the card on it
+    open: float = 0.40             # mm between the two when no card is there
+    arcs: int = 1
+    bay: float = 88.0
+    aim: float = -9.0             # when the roller takes hold of a card, the middle of its slot is so many degrees before the gate
+    off: float = 1.5               # a ball under the yoke: the roller stands back so far, and a lip closes the gate
+    swap: tuple = (0.55, 0.90)     # of a round of the rubber: then the yoke moves
+    # the shutter and the tray
+    edge: float = -90.0
+    door: float = 140.0            # degrees, how far the shutter opens
+    lead: float = 4.0              # the casing behind the gate begins with a slope: so far out
+    near: float = 1.3              # and so many degrees behind the card's path
+    ramp: float = 2.5              # the shutter lies outside the casing, so the casing comes in by so much at the bottom, over 30 degrees
+    slope: float = 28.0
+    gap: float = 64.0
+    deep: float = 42.0
+    roll: float = 88.0             # the tray can roll away so far
+    up: float = 45.0
+
+    @property
+    def step(self) -> float:
+        return 360.0 / self.slots
+
+    @property
+    def part(self) -> float:
+        return self.rubber / (TAU * self.roller / self.arcs)
+
+
+@dataclass(frozen=True)
+class Crank:
+    deal: float = 1.3              # turns of the wheel a second
+    pour: float = 0.6
+    pull: float = 8.0              # turns/s2
+
+
+@dataclass
+class WheelRig:
+    g: Wheel = Wheel()
+    hand: Crank = Crank()
+    n: int = 100
+    seed: int = 0
+    chance: float = 0.75           # that a slot gets a card when it comes by
+    timestep: float = 1e-4
+    watch_every: float = 0.0
+    above: float = 25.0
+    band: float = 12.0
+    pinch: float = 20.0            # N, the shoe
+    drive: float = 20.0            # N, a spring presses the roller on the front card
+    soft: float = 0.0008           # s, how springy the rubber is
+    arm: float = 0.05              # kg, the roller and its arm
+    calm: float = 15.0              # N s/m
+    close: float = 200.0           # mm/s, the plate closes
+    foam: float = 5.0
+    dull: float = 0.7
+    cover: float = 0.28
+    tray: float = 0.08             # kg
+    stick: float = 0.03            # N, friction of the tray on its rollers
+    pours: float = 1.75            # turns back
+    spare: int = 14                # slots that go by after the last card
+    upto: str = "deck"
+    already: int = 0               # so many cards are in the wheel when it starts: the end of a long deck, without the wait
+    feeder: dict = field(default_factory=dict)
+
+    HOLD, WAIT = 0.40, 0.90
+
+    def rig(self) -> Rig:
+        g = self.g
+        d = Dealer(pick_r=g.roller, pick_z=g.axle, proud=0.0, gate=g.gate)
+        return Rig(d, n=self.n, seed=self.seed, timestep=self.timestep, **{"weight": 0.05, **self.feeder})
+
+    # -------------------------------------------------------- the plan
+    def plan(self, rng) -> tuple:
+        """(the slot of each card, does the j-th slot that comes by get one)."""
+        g, first = self.g, 6                                            # slots that go by while the shutter closes
+        gets, slot, j = [False] * first, [], first
+        start = rng.randrange(g.slots)
+        while len(slot) < self.n:
+            hit = rng.random() < self.chance
+            if len(slot) >= self.already:
+                gets.append(hit)
+            if hit:
+                slot.append((start - j) % g.slots)
+            j += 1
+        gone = j - len(gets)
+        start = (start - gone) % g.slots                                # `start` is the slot at the gate when the wheel starts
+        self.due = [i for i, x in enumerate(gets) if x]                 # the slot that is at the gate when card already + i leaves
+        gets += [True] * self.spare
+        return slot, gets, start
+
+    def turned(self, gets) -> np.ndarray:
+        """Turns of the wheel at every time step: forward, a rest, and back."""
+        dt, h, out = self.timestep, self.hand, []
+        for far, speed in ((len(gets) / self.g.slots, h.deal), (0.0, 1.0), (-self.pours, h.pour)):
+            x, v, way = 0.0, 0.0, math.copysign(1, far)
+            at = out[-1] if out else 0.0
+            if far == 0:
+                out += [at] * round(0.25 / dt)
+                continue
+            while abs(far) - x > 1e-7:
+                v = min(speed, v + h.pull * dt, math.sqrt(2 * h.pull * (abs(far) - x)) + 1e-3)
+                x = min(x + v * dt, abs(far))
+                out.append(at + way * x)
+            if self.upto == "slots":
+                break
+        return np.array(out)
+
+    def yoke(self, u, gets) -> np.ndarray:
+        """0: the roller reaches the deck, 1: a ball holds it off.  u: slots gone by."""
+        a, b = self.g.swap
+        off = np.array([1.0] + [0.0 if x else 1.0 for x in gets] + [1.0, 1.0])            # off[j + 1] belongs to slot j
+        j = np.clip(np.floor(u).astype(int), -1, len(gets) - 1)
+        s = np.clip((u - j - a) / (b - a), 0, 1)
+        s = s * s * (3 - 2 * s)
+        return off[j + 1] * (1 - s) + off[j + 2] * s
+
+    # -------------------------------------------------------- the model
+    def xml(self, thick) -> str:
+        g, a = self.g, self.rig()
+        d, box, W = a.d, a._box, a.d.card_z
+        hy = d.card_y / 2
+        P = lambda r, deg: (r * math.cos(math.radians(deg)), r * math.sin(math.radians(deg)))       # noqa: E731
+
+        def plate(p, q, half, t, more=""):
+            l, tilt = math.dist(p, q), math.atan2(q[1] - p[1], q[0] - p[0])
+            return (f'<geom type="box" pos="{(p[0]+q[0])/2*MM} 0 {(p[1]+q[1])/2*MM}" size="{l/2*MM} {half*MM} {t/2*MM}" euler="0 {-tilt} 0" {more}/>')
+
+        def arc(r, a0, a1, half, t, m):
+            c = math.cos(math.radians((a1 - a0) / m / 2))
+            return "".join(plate(P((r + t / 2) / c, a0 + (a1 - a0) * i / m), P((r + t / 2) / c, a0 + (a1 - a0) * (i + 1) / m), half, t) for i in range(m))
+        heavy = '<inertial pos="0 0 0" mass="50" diaginertia="1 1 1"/>'
+        # the wheel
+        fins = "".join(plate(P(g.hub, i * g.step), P(g.rim - 0.5, i * g.step), hy + 1.2, g.fin) for i in range(g.slots))
+        k = 1000 * self.foam / 0.0023
+        pad = f'solref="{-k} {-2*self.dull*k**0.5}" solimp="0.95 0.99 0.0001" friction="{self.cover} 0.001 0.0001" priority="1"'
+        fins += f'<geom type="cylinder" size="{g.hub*MM} {(hy+1.2)*MM}" euler="{math.pi/2} 0 0" {pad}/>'
+        fins += "".join(f'<geom type="cylinder" size="{g.rim*MM} {MM}" pos="0 {s*(hy+2.2)*MM} 0" euler="{math.pi/2} 0 0"/>' for s in (-1, 1))
+        wheel = f'<body name="wheel"><joint name="wheel" type="hinge" axis="0 -1 0"/>{heavy}{fins}</body>'
+        # the casing: from the gate round the right side to the bottom.  The shutter covers the rest
+        r = g.rim + 0.7
+        low, high, on = g.edge, g.at - 8.0, 360 + g.edge - g.door      # the casing: from the bottom round the right side to the gate, and from the gate to the shutter
+        casing = arc(r, low + 30, high, hy + 4, 2, 32) + arc(r, g.at + 6, on, hy + 4, 1.6, 10) + plate(P(r + 0.8, g.at + 6.3), P(r + g.lead, g.at + g.near), hy + 4, 1.4)
+        ramp = [P(r + 1 + g.ramp * (1 - i / 8), low + 30 * i / 8) for i in range(9)]
+        casing += "".join(plate(p, q, hy + 4, 2) for p, q in zip(ramp, ramp[1:]))
+        shutter = f'<body name="shutter"><joint name="shutter" type="hinge" axis="0 -1 0"/>{heavy}{arc(r + g.ramp, on, 360 + low, hy + 4, 1.5, 24)}</body>'
+        # the feeder
+        tape = f'friction="{g.slick} 0.001 0.0001" priority="1"'
+        top, long, (bx, bz) = W + 6, g.bay + 12, g.bevel
+        l = math.hypot(bx, bz)
+        q = (bz / l / 2, -bx / l / 2)                                   # the plates lie behind their faces
+        hopper = [box(g.gate + bx, long, -hy - 1, hy + 1, -2, 0), box(g.gate, g.gate + 1, -hy - 1, hy + 1, -bz - 1, -bz),
+                  plate((g.gate + q[0], -bz + q[1]), (g.gate + bx + q[0], q[1]), hy + 1, 1)]
+        y = g.grip / 2 + 1.5
+        hopper += [box(-1.7, 0, *side, -2.2 - bz, g.low, tape) for side in ((-hy - 1, -y), (y, hy + 1))]     # the guard, both sides of the roller
+        for s in (-1, 1):                                               # and a slope from its hollow down to there
+            hopper.append(f'<body pos="0 {s*(y+hy+1)/2*MM} 0">{plate((-0.85, g.low), (-g.hollow - 0.85, g.low + 12), (hy + 1 - y) / 2, 1.7, tape)}</body>')
+        hopper += [box(-1.7, 0, -hy - 1, hy + 1, g.high, top, tape), box(-g.hollow - 1.7, -g.hollow, -hy - 1, hy + 1, g.axle + g.roller + 1, g.high - 8, tape),
+                   plate((-0.85, g.high + 0.3), (-g.hollow - 0.85, g.high - 8.3), hy + 1, 1.7, tape)]
+        hopper += [box(-3, long, s * (hy + 0.7), s * (hy + 3.7), -28, top) for s in (-1, 1)]
+        hopper += [box(-60, -3, s * (hy + 0.7), s * (hy + 3.7), -28, 0) for s in (-1, 1)]
+        rods, r0, many, turn = "", 4.0, math.ceil(g.rubber / 1.3), TAU / g.arcs
+        for i, k in itertools.product(range(many + 1), range(g.arcs)):
+            t, s = turn * (g.part * i / many + k), g.rubber * i / many
+            rr = g.roller - (g.poke + 0.2) * max(1 - s / g.ease, 0) - r0
+            rods += (f'<geom type="cylinder" size="{r0*MM} {g.grip/2*MM}" pos="{rr*math.cos(t)*MM} 0 {rr*math.sin(t)*MM}" euler="{math.pi/2} 0 0" '
+                     f'friction="{a.rubber} 0.001 0.0001" priority="1" solref="{self.soft} 1" mass="0.0001"/>')
+        yoke = (f'<body name="yoke"><joint name="yoke" type="slide" axis="-1 0 0" damping="{self.calm}" limited="true" solreflimit="{4*self.timestep} 1" range="{-g.poke*MM} 0.01"/><inertial pos="0 0 0" mass="{self.arm}" diaginertia="1 1 1"/>'
+                f'<body name="roller" pos="{-g.roller*MM} 0 {g.axle*MM}"><joint name="roller" type="hinge" axis="0 1 0" armature="1"/>{rods}</body></body>')
+        nip = (f'<body name="puller" pos="{(a.card_t+g.room+g.puller)*MM} 0 {g.nip*MM}"><joint name="puller" type="hinge" axis="0 -1 0" armature="1"/><geom type="cylinder" size="{g.puller*MM} {(hy-1)*MM}" '
+               f'euler="{math.pi/2} 0 0" friction="{a.rubber} 0.001 0.0001" priority="1" solref="{self.soft} 1" mass="0.001"/></body>'
+               f'<body name="shoe" pos="{-g.shoe*MM} 0 {g.nip*MM}"><joint name="shoe" type="slide" axis="1 0 0" damping="{self.calm}" limited="true" solreflimit="{4*self.timestep} 1" range="-0.003 {(a.card_t+g.room-g.open)*MM}"/>'
+               f'<geom type="cylinder" size="{g.shoe*MM} {(hy-1)*MM}" euler="{math.pi/2} 0 0" {tape} mass="0.01"/></body>')
+        back = "".join(box(0, 6, -40, 40, z0, z1, f'mass="{a.weight/2}" {tape}') for z0, z1 in ((0, g.low), (g.high, 66)))
+        back += box(g.hollow, 6, -40, 40, g.low, g.high, tape + ' mass="0.001"')
+        back += plate((1, g.low), (g.hollow + 1, g.low + 12), 40, 2, tape + ' mass="0.001"')
+        latch = f'<body name="latch"><joint name="latch" type="slide" axis="1 0 0"/>{heavy}{box(-8, g.gate + 0.6, -hy, hy, -bz - 4, -bz - 2.6)}</body>'
+        weight = f'<body name="plate"><joint name="plate" type="slide" axis="1 0 0"/>{back}</body>'
+        ox, oz = P(g.floor, g.at)
+        lean = math.radians(g.at - 90)
+        feeder = f'<body pos="{ox*MM} 0 {oz*MM}" euler="0 {-lean} 0">{"".join(hopper)}{yoke}{nip}{latch}{weight}</body>'
+        # the tray: r down its slope (to the left), t up from it, from the edge where the casing ends
+        b, (ex, ez) = math.radians(g.slope), P(r + g.ramp, g.edge)
+        self.frame = np.array([ex, ez]), np.array([-math.cos(b), -math.sin(b)]), np.array([-math.sin(b), math.cos(b)])
+        at = lambda u, t: tuple(self.frame[0] + self.frame[1] * u + self.frame[2] * t)      # noqa: E731
+        spring = 0.0023 * 9.81 * math.sin(b) / (a.card_t * MM)
+        still = casing + plate(at(-1, -g.deep + 0.5), at(-1, -1.5), hy + 5, 2)
+        still += "".join(f'<geom type="box" pos="{-70*MM} {s*(hy+3.5)*MM} {-(90+75)*MM}" size="{130*MM} {1.5*MM} {75*MM}"/>' for s in (-1, 1))
+        still += "".join(f'<geom type="box" pos="{-165*MM} {s*(hy+3.5)*MM} {-45*MM}" size="{70*MM} {1.5*MM} {75*MM}"/>' for s in (-1, 1))
+        rx, rz = self.frame[1]
+        tray = (f'<body name="tray"><joint name="tray" type="slide" axis="{rx} 0 {rz}" stiffness="{spring}" springref="{-self.tray*9.81*math.sin(b)/spring}" damping="1.5" '
+                f'frictionloss="{self.stick}" limited="true" range="0 {g.roll*MM}"/><inertial pos="0 0 0" mass="{self.tray}" diaginertia=".001 .001 .001"/>'
+                f'{plate(at(-g.roll, -g.deep-4), at(g.gap+2, -g.deep-4), hy+1.8, 8, pad)}{plate(at(g.gap+4, -g.deep-2), at(g.gap+4, g.up), hy+1.8, 8)}</body>')
+        cards = "".join(a._card(i, t) for i, t in enumerate(thick))
+        return a.world("0 0 -9.81", still + wheel + shutter + feeder + tray + cards)
+
+    def run(self) -> "Poured":
+        import mujoco
+        g, rng, dt, a = self.g, random.Random(self.seed), self.timestep, self.rig()
+        W = a.d.card_z
+        thick = [a.card_t + rng.uniform(-1, 1) * a.spread for _ in range(self.n)]
+        m = mujoco.MjModel.from_xml_string(self.xml(thick))
+        sim = mujoco.MjData(m)
+
+        def joint(name):
+            j = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, name)
+            return m.jnt_qposadr[j], m.jnt_dofadr[j]
+        body = lambda name: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, name)       # noqa: E731
+        adr = np.array([m.jnt_qposadr[m.body_jntadr[body(f"c{k}")]] for k in range(self.n)])
+        off = W * (a.strips // 2) / a.strips if a.strips > 1 else 0.0
+        middle = [body(f"c{k}_{a.strips//2}") for k in range(self.n)] if a.strips > 1 else None
+        strips = np.array([[body(f"c{k}" + (f"_{i}" if i else "")) for i in range(a.strips)] for k in range(self.n)])
+        lean = math.radians(g.at - 90)
+        zd, xd = np.array([math.cos(math.radians(g.at)), math.sin(math.radians(g.at))]), np.array([math.sin(math.radians(g.at)), -math.cos(math.radians(g.at))])
+        plan, gets, start = self.plan(rng)
+        ahead = 1.0                                                     # slots, before the first one comes by
+        base = g.at + g.aim - (start + 0.5) * g.step - ahead * g.step    # so that the middle of slot (start - j) is `aim` before the gate when u = j
+        x, piles = 0.5, [0.0] * g.slots
+        for k, t in enumerate(thick):
+            if k < self.already:                                        # on the lower wall of its slot
+                s = plan[k]
+                right = math.cos(math.radians(base + (s + 0.5) * g.step)) > 0
+                fin = math.radians(base + (s if right else s + 1) * g.step)
+                up = (g.fin / 2 + 0.05 + piles[s] + t / 2) * (1 if right else -1)
+                piles[s] += t + 0.02
+                c = np.array([math.cos(fin), math.sin(fin)]) * (g.hub + 0.6 + W / 2 + off) + np.array([-math.sin(fin), math.cos(fin)]) * up
+                half = (math.pi / 2 - fin) / 2
+                sim.qpos[adr[k]:adr[k] + 7] = [c[0] * MM, rng.uniform(-0.5, 0.5) * MM, c[1] * MM, math.cos(half), 0, math.sin(half), 0]
+                continue
+            at = zd * (g.floor + self.above + W / 2 + off + rng.uniform(0, 1)) + xd * (x + t / 2)
+            sim.qpos[adr[k]:adr[k] + 7] = [at[0] * MM, rng.uniform(-0.5, 0.5) * MM, at[1] * MM, math.cos(lean / 2), 0, -math.sin(lean / 2), 0]
+            x += t + 0.01
+        path = self.turned(gets)
+        u = np.maximum.accumulate(path) * g.slots - ahead
+        wheel = np.radians(base) + path * TAU
+        spin = u * TAU / g.arcs
+        yoke = (self.yoke(u, gets) * (g.off + g.poke) - g.poke) * MM
+        most = path.max()
+        turn = int(np.argmax(path >= most - 1e-9))
+        shut = np.where(np.arange(len(path)) <= turn, np.minimum(path * 360 - (0 if self.already else g.door), 0), np.maximum(np.minimum((path - most) * 360 + (math.degrees(wheel[turn]) - 360 - g.edge) % g.step, 0), -g.door))   # it clicks onto the next fin
+        shut = np.radians(shut)
+        named = {name: joint(name) for name in ("wheel", "roller", "puller", "shutter")}
+        _, sv = joint("shoe")
+        lq, lv = joint("latch")                                         # under the gate while the lid is open: the lid, when it closes, pushes it away
+        yq, yv = joint("yoke")
+        series = {"wheel": wheel, "roller": spin, "puller": spin * g.roller * g.faster / g.puller, "yoke": yoke, "shutter": shut}
+        pq, pv = joint("plate")
+        tq, _ = joint("tray")
+        chunk, last, record, out, unstable, landed = max(1, round(0.001 / dt)), 0.0, [], {}, False, None
+        stop = self.WAIT + len(path) * dt
+        end = stop + (0.7 if self.upto == "deck" else 0.2)
+        back = x + 2.0
+
+        def at_(s, i):
+            return s[min(max(i, 0), len(s) - 1)]
+
+        def places():
+            q = sim.qpos[adr[:, None] + np.arange(7)].copy() if middle is None else np.hstack([sim.xpos[middle], sim.xquat[middle]])
+            q[:, :3] /= MM
+            return q
+        while sim.time < end:
+            for _ in range(chunk):
+                i = int(round((sim.time - self.WAIT) / dt))
+                for name, (q, v) in named.items():
+                    one, two = at_(series[name], i), at_(series[name], i + 1)
+                    sim.qpos[q], sim.qvel[v] = one, (two - one) / dt
+                sim.qpos[lq], sim.qvel[lv] = -2.0 * MM * min(max((sim.time - self.WAIT + 0.15) / 0.05, 0), 1), 0
+                sim.qfrc_applied[sv] = self.pinch
+                sim.qfrc_applied[yv] = -self.drive + sim.qfrc_bias[yv]
+                if sim.qpos[yq] < at_(yoke, i):                          # the ball
+                    sim.qpos[yq], sim.qvel[yv] = at_(yoke, i), max((at_(yoke, i + 1) - at_(yoke, i)) / dt, 0)
+                hold = back if sim.time < self.HOLD else back - self.close * (sim.time - self.HOLD)
+                sim.qfrc_applied[pv] = -self.band
+                if sim.qpos[pq] < hold * MM and hold > 0:
+                    sim.qpos[pq], sim.qvel[pv] = hold * MM, 0 if sim.time < self.HOLD else -self.close * MM
+                elif sim.qpos[pq] < 0:
+                    sim.qpos[pq], sim.qvel[pv] = 0, 0
+                mujoco.mj_step(m, sim)
+            if sim.time < last or sim.warning[mujoco.mjtWarning.mjWARN_BADQACC].number:
+                unstable = True
+                break
+            i = int(round((sim.time - self.WAIT) / dt))
+            q = places()
+            if self.watch_every and int(sim.time / self.watch_every) != int(last / self.watch_every):
+                record.append((sim.time, *(float(at_(series[k], i)) for k in ("wheel", "roller", "yoke", "shutter")), sim.qpos[pq] / MM, sim.qpos[tq] / MM, q.astype(np.float32),
+                               *([sim.xpos[strips][:, :, ::2] / MM] if middle else [])))
+            far = np.hypot(q[:, 0], q[:, 2])
+            for k in np.flatnonzero(far < g.floor - W / 2 - 2):
+                if k >= self.already:
+                    out.setdefault(int(k), float(at_(u, i)))
+            if landed is None and i >= turn:
+                landed = self.sort(q, at_(wheel, i))
+            last = sim.time
+        q = places()
+        return Poured(self.n, plan, out, landed or self.sort(q, wheel[turn]), unstable, self.gather(q, sim.qpos[tq] / MM), self.already, self.due, len(path) * dt, most, record, thick, q)
+
+    def sort(self, q, wheel) -> list:
+        """card -> its slot, or None."""
+        g, deg = self.g, np.degrees(np.arctan2(q[:, 2], q[:, 0]) - wheel)
+        far = np.hypot(q[:, 0], q[:, 2])
+        return [int((a % 360) // g.step) if r < g.rim - 25 else None for a, r in zip(deg, far)]
+
+    def gather(self, q, rolled) -> dict:
+        g, (e, er, et) = self.g, self.frame
+        xz = q[:, [0, 2]] - e
+        r, t = xz @ er, xz @ et
+        w, x, y, z = q[:, 3:].T
+        nx, nz = 1 - 2 * (y * y + z * z), 2 * (x * z - w * y)               # the way a card faces
+        c = np.clip(nx * er[0] + nz * er[1], -1, 1)                          # -1 or 1: it stands against the far wall
+        lean = np.degrees(np.arccos(np.abs(c)))
+        in_ = (r > -5) & (r < g.gap + rolled + 5) & (t > -g.deep - 5) & (t < g.up)
+        return dict(tray=int(in_.sum()), ways=(int((in_ & (c > 0)).sum()), int((in_ & (c <= 0)).sum())), lean=float(np.percentile(lean[in_], 95)) if in_.any() else None,
+                    neat=int((in_ & (lean < 12)).sum()), order=[int(k) for k in np.argsort(r) if in_[k]], out=[int(k) for k in np.flatnonzero(~in_)], rolled=float(rolled))
+
+
+@dataclass
+class Poured:
+    n: int
+    plan: list
+    out: dict
+    slot: list
+    unstable: bool
+    tray: dict
+    already: int
+    due: list
+    time: float
+    turns: float
+    record: list = field(repr=False)
+    thick: list = field(repr=False)
+    last: np.ndarray = field(default=None, repr=False)
+
+    @property
+    def late(self) -> list:
+        """How long after the start of its push each card was out, in slots.  A clean push takes about half a slot."""
+        return [round(self.out[k] - self.due[k - self.already], 2) if k in self.out else None for k in range(self.already, self.n)]
+
+    @property
+    def singly(self):
+        t = [self.out[k] for k in sorted(self.out)]
+        return all(b - a > 0.3 for a, b in zip(t, t[1:]))
+
+    @property
+    def missed(self):
+        return [k for k, s in enumerate(self.slot) if s is None]
+
+    @property
+    def astray(self):
+        return [k for k, (s, p) in enumerate(zip(self.slot, self.plan)) if s is not None and s != p]
+
+
+def line(r) -> str:
+    t = r.tray
+    return (f"dealt {len(r.out)}/{r.n - r.already} singly {r.singly} missed {len(r.missed)}: {r.missed[:9]} other slot {len(r.astray)} | tray {t['tray']} ways {t['ways']} neat {t['neat']} "
+            f"lean {t['lean'] if t['lean'] is None else round(t['lean'])} out {t['out'] if len(t['out']) < 12 else len(t['out'])} rolled {t['rolled']:.0f} | {r.time:.1f} s, {r.turns:.1f} turns{' UNSTABLE' if r.unstable else ''}")
+
+
+if __name__ == "__main__":
+    print(line(WheelRig(**eval(f"dict({' '.join(sys.argv[1:])})")).run()))
