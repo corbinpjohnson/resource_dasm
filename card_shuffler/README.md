@@ -564,6 +564,68 @@ What the simulation taught:
     python ring.py 100 0 run.npz                    # one full deck, about two minutes
     pytest test_shuffler.py -k "TestTheRing"        # twenty seconds
 
+## The car, version 5: against the crank machine
+
+Version 5 is version 4 made bigger, softer to the cards and quicker to print. The measure was the best known printable shuffler for sleeved cards, a
+[hand-cranked riffle machine](https://makerworld.com/en/models/497170-card-shuffler) by Josh-3D. There is **no new moving part**.
+
+| | Crank machine (as its users and its page tell) | Version 5 (simulated) |
+|---|---|---|
+| What you do | split the deck, crank, take it out, again | drop the deck in, push to and fro, lift the top off, again |
+| Passes until two shuffles of the same deck hardly look alike | 4 to 6 (see below) | **2** |
+| Single-sleeved cards | about 120, at most 140; one user has trouble with 100 | **120**, 140 with sleeves of 0.58 mm |
+| Double-sleeved cards (0.8 mm) | not stated | **100**, with another strip in front of the deck |
+| Bought parts | 9 to 12 ball bearings, 36 screws, O-rings | a marble, a dead foam pad with a smooth cover, a strip of rubber, a rubber band, perhaps two bearings |
+| Printing, 0.2 mm layers, 3 walls | 21.7 to 23.3 hours | about 21.5 hours and 860 g by a slicer (PrusaSlicer, with speeds like those of a Bambu printer), without the joints, which are still missing. **No real difference** |
+| Size | not stated | **a little over 50 cm long. It will hardly win here** |
+| Built and used | **hundreds of times, 4.9 stars** | **never** |
+
+**Passes, on paper** (`python rival.py`). Pairs of neighbours that are still neighbours, of 99. By chance it is 2.0:
+
+| Passes | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| Crank, 1 to 3 cards at a time | 53 | 28 | 15 | 7.9 | 4.4 | 3.1 | 2.4 |
+| Crank, 1 to 5 cards at a time | 68 | 47 | 32 | 22 | 16 | 11 | 7.9 |
+| Version 5 | 2.1 | 4.5 | 1.3 | | | | |
+
+That count flatters a machine that deals: after one pass of ours no neighbours are left, but the deck is not random yet, two shuffles of the same deck still share 22 pairs. Counted that way (chance 2.0) two passes of
+ours leave 3.1. The crank gets there in 4 passes if it always throws 1 to 3 cards, and in 6 if it throws 1 to 5. And have the deck cut once: after two passes the front card can still be guessed in 14% of the cases (chance 7%).
+
+What changed:
+
+- **Slots 17 mm apart, their walls two lines thin.** So a slot holds 15 thick single sleeves or 12 double ones.
+- **A dead pad under the slots.** The cards shoot down at about 3 m/s. On the pad the blow on the edge is about a quarter of that on bare print.
+- **The rack for the way up begins one slot later,** and the slots have side walls of their own (both: see below).
+- **Parts that lie flat on the bed** (`car5_print.py`): 33 pieces, each fits a 256 mm bed. The slots are printed on their head.
+
+**Results** (MuJoCo, final geometry):
+
+| Test | Cards lost | Else |
+|---|---|---|
+| 16 full decks, 1820 cards: 100, 120 and 140 cards, 100 double-sleeved, thin, thick, grippy, a worn roller, a gentle and a hasty hand | **none** | each slid into one deck. With the hasty hand a push slipped once, and the rest went one slot further |
+| Turning round, where it used to jam: 112 decks of 40 cards, 1319 turns, with double sleeves, a worn roller and a hasty hand (0.65 m/s) among them | none up to 0.65 m/s | at 0.8 m/s, a frantic hand, 2 of 12 decks lost a card. **That is too fast** |
+| 72 small decks: normal, hasty, grippy, thick | none | |
+| 16 small decks bowed by half a millimetre | none | but they come late, and go one slot further |
+| 24 small decks bowed by a millimetre | **23 of 432 cards** stuck or lost | version 4, same decks: 7. With half a millimetre it lost 12 of 288. So both do not like them |
+
+**What the simulation taught, also about version 4:**
+
+- **Nothing may bounce.** Versions 1 to 4 were simulated on a floor that swallows every blow. That was a mistake in the model. If a card keeps half of its speed, as it may on bare print, it jumps out of its slot up into the way of the
+  car: version 4 then lost cards in 6 of 14 small decks. With 30% it lost none at normal speed. So version 4 needs the pad, too.
+- **Two cards in a row into the same slot, that is how it jams.** At the low end the first card was still swinging when the second came. The second landed on its edge, stood there, and the roller caught it: in 2 of 26 full decks. Version 4 turns round
+  at the same place, so expect it there, too. Small test decks never came to the low end, and so did not show it. Now the next card always goes one slot farther. At the upper end it still happens, but there the hand waits for a moment after the knock.
+- **A low wall lets cards out.** The films of versions 2 to 4 show a tray with one low side; in the physics both sides were high. With low sides cards got out in 4 of 4 small decks. Now the side walls hang from the slots and are lifted off with them.
+- **Bowed cards are the weak spot that is left.** The bowed decks once reported for version 4 were not bowed: the test forgot to cut the cards in strips, and without strips they cannot bend.
+- **Lively foam is worse than none.** Take the kind that comes back slowly (memory foam, Sorbothane), and test it: a card dropped on its edge from half a metre should jump back less than 3 cm.
+- **The cover may not be too smooth.** At a friction of 0.22 the cards' feet slid away when the top was lifted, from 0.4 on the deck stayed an open fan. 0.26 to 0.36 is right.
+
+**Still to do before it can be printed for real:** joints between the pieces, play in the bearings, the catch, the stand. None of it has been built.
+
+      python car5.py 120 1 run.npz                         # one whole cycle, about two minutes
+      python car5_print.py stl                             # its pieces, lying as they are printed
+      python rival.py                                      # the table of passes
+      pytest test_shuffler.py -k "FifthCar or ThePad"      # its tests, section 21
+
 ## The car, version 4: a marble makes the chance
 
 [Film: car4.mp4](car4.mp4) (53 seconds: a walk round the machine, the names of its parts, then one shuffle)
@@ -602,7 +664,7 @@ small errors) in the physics engine. Between two runs of a machine the marble st
 
 - 12 long decks, 1190 cards: normal, thin, thick and grippy sleeves, a worn roller, a gentle and a hasty hand. Every card came out one at a time and in the right slot. 11 slid into one tidy deck; the one with grippy
   sleeves was fanned by 4.6 cm.
-- 194 small decks of 18 cards, among them 20 of bowed cards and 20 with a worn roller: no card lost. Once, with a hasty hand, a push slipped and the cards went one slot further.
+- 174 small decks of 18 cards, among them 20 with a worn roller: no card lost. (Bowed cards: see version 5. Those counted here before were not bowed.) Once, with a hasty hand, a push slipped and the cards went one slot further.
 - The marble alone, 196 runs of 8 strokes, with other hands, tables 2 degrees askew, untidy prints, dull and lively marbles of 13.6 to 14.4 mm: it never got stuck. No slot got more cards than its roof can cover (13).
 
 What the simulation taught:

@@ -23,10 +23,11 @@ Read top to bottom, these follow a deck through the machine:
    18. the car, version 3: still five, and three times as fast
    19. the same starting order again and again: does the car always make the same shuffle?
    20. the car, version 4: a marble decides where it turns round, so the machine makes the chance itself
+   21. the car, version 5: for bigger decks and double sleeves, softer to the cards, quicker to print; and against a crank machine
 
 Run with:  pytest test_shuffler.py                   (about an hour on 4 cores)
            pytest test_shuffler.py -k "Mixes or OnPaper or SameStart or CarsParts or DealersDrive or TheSlide or RingsMotion"
-                                                       (15 seconds: the newer machines on paper, no physics)
+                                                       (half a minute: the newer machines on paper, no physics)
 """
 
 import itertools
@@ -3019,10 +3020,14 @@ class TestTheFourthCarInThePhysicsEngine:
     def test_other_hands(self, hand):
         assert all(self.run(push=hand, seed=s).missed == [] for s in (1, 2))
 
-    @pytest.mark.parametrize("sleeves", [dict(card_t=0.52), dict(card_t=0.63), dict(mu=0.35), dict(rubber=0.6), dict(curl=1.0)],
-                             ids=["thin", "thick", "grippy", "worn roller", "bowed"])
+    @pytest.mark.parametrize("sleeves", [dict(card_t=0.52), dict(card_t=0.63), dict(mu=0.35), dict(rubber=0.6)], ids=["thin", "thick", "grippy", "worn roller"])
     def test_other_sleeves(self, sleeves):
         assert all(self.run(feeder=sleeves, seed=s).missed == [] for s in (1, 2))
+
+    def test_a_card_only_bends_when_it_is_cut_in_strips(self):
+        """This class once had a test of bowed cards that forgot the strips.  It passed, with stiff cards."""
+        assert Rig(curl=1.0)._card(0, 0.6) == Rig()._card(0, 0.6)
+        assert Rig(curl=1.0, strips=5)._card(0, 0.6) != Rig(strips=5)._card(0, 0.6)
 
 
 class TestWhatTheMarbleTaught:
@@ -3142,3 +3147,194 @@ class TestTheFourthCarsFilm:
     # can one read it on a phone?
     def test_the_captions_are_short_enough_for_big_letters(self):
         assert all(len(s.says) <= 56 for s in self.shots())
+
+
+# ------------------------------------------------------- 21. the car, version 5
+import rival                                                                # noqa: E402
+from car5 import DOUBLE, Car5, CarRig5                                      # noqa: E402
+
+
+class TestTheFifthCarOnPaper:
+    """Better than the crank machine in what one can count: the deck it takes, the sleeves it takes, how few passes it needs."""
+
+    # the crank machine: a riffle, a few cards from each half at a time
+    def test_a_riffle_keeps_the_order_within_each_half(self):
+        deck = rival.cranked(1, seed=3)
+        halves = [c for c in deck if c < 44], [c for c in deck if c >= 56]      # the split is at most 6 cards from the middle
+        assert sorted(deck) == list(range(100)) and all(half == sorted(half) for half in halves)
+
+    def test_and_the_more_cards_fall_at_once_the_more_of_the_old_order_is_left(self):
+        left = [rival.kept([rival.cranked(3, seed=s, most=most) for s in range(60)]) for most in (1, 3, 5)]
+        assert left == sorted(left) and left[2] > 2 * left[1] > 20
+
+    # against ours
+    def test_two_passes_of_ours_do_what_the_crank_does_in_four_or_more(self):
+        """Counted in old neighbours that are still together.  The crank throws 1 to 3 cards at a time when it runs well, up to 5 when it does not."""
+        ours = rival.kept([rival.ours(run, 2)[0] for run in rival.runs()])
+        crank = {(most, p): rival.kept([rival.cranked(p, seed=s, most=most) for s in range(200)]) for most in (3, 5) for p in (4, 7)}
+        assert ours < 5 and all(left > ours for left in (crank[3, 4], crank[5, 4], crank[5, 7]))
+
+    def test_nor_do_two_shuffles_of_the_same_deck_look_alike(self):
+        decks = [[rival.ours(run, 2)[0] for run in machine[:20]] for machine in recorded()]
+        assert np.mean([shared(a, b) for some in decks for a, b in itertools.combinations(some, 2)]) < 4            # of 99.  By chance 2
+
+    # the deck it takes
+    @pytest.mark.parametrize("cards, machine, thick", [(100, Car5(), 0.63), (120, Car5(), 0.63), (140, Car5(), 0.63), (100, DOUBLE, 0.8)],
+                             ids=["100", "120", "140", "100 double-sleeved"])
+    def test_no_slot_ever_gets_more_cards_than_it_holds(self, cards, machine, thick):
+        assert max(rival.ours(run, 1, cards, machine)[1] for run in rival.runs()) <= machine.full(thick)
+
+    def test_version_4_was_too_small_for_that(self):
+        assert max(rival.ours(run, 1, 140, Car4())[1] for run in rival.runs()) > Car4().full(0.63)
+        assert Car5().bay >= 140 * 0.58 > Car4().bay and DOUBLE.bay >= 100 * 0.8
+
+    @staticmethod
+    def after_the_low_turn(g, below: float) -> list:
+        """The slots of the cards round it, when the hand turns round so many mm below the lower end."""
+        slots = dealt2(g, iter([g.ends[1], g.ends[0] - below] + [g.ends[1], g.ends[0]] * 9), 40)[0]
+        lowest = min(range(12, 38), key=slots.__getitem__)
+        return slots[lowest - 1:lowest + 2]
+
+    @pytest.mark.parametrize("below", [-3.0, 0.0, 3.0, 8.0, 15.0, 40.0])
+    def test_at_the_low_end_no_slot_gets_two_cards_in_a_row(self, below):
+        """However far down the hand goes: the rack for the way up begins a slot later."""
+        assert self.after_the_low_turn(Car5(), below) == [2, 1, 2]
+
+    def test_in_version_4_it_did(self):
+        """The second came so soon that it could land on the edge of the first, stand there, and be caught by the roller."""
+        assert self.after_the_low_turn(Car4(), 5.0) == [2, 1, 1]
+
+    def test_only_a_strip_is_swapped_for_double_sleeves(self):
+        """The gap over which one card goes and two do not."""
+        assert replace(DOUBLE, gate=Car5().gate) == Car5()
+        assert 0.8 < DOUBLE.gate < 2 * 0.63
+
+
+@pytest.fixture(scope="module")
+def printed():
+    from car5_print import pieces
+    return pieces()
+
+
+class TestTheFifthCarsParts:
+    """Reshaped so that they lie flat on the bed: that saves supports and thick walls, and a third of the printing time."""
+    G = Car5()
+
+    def test_every_piece_fits_the_bed_of_a_common_printer(self, printed):
+        assert {name: round(p.room) for name, p in printed.items() if p.room > 255} == {}
+
+    def test_every_piece_is_in_one_piece_and_lies_on_the_bed(self, printed):
+        for name, p in printed.items():
+            low = min(v.BoundingBox().zmin for v in p.lying.vals())
+            assert len(p.solid.solids().vals()) == 1 and low == pytest.approx(0, abs=1e-3), name
+
+    @pytest.mark.parametrize("name", ["rail_near_1", "rail_far_1", "slots", "tray", "car_near", "car_floor", "stand_2"])
+    def test_it_stands_on_a_broad_face(self, printed, name):
+        """Not on an edge: that would need support."""
+        w = printed[name].lying
+        foot = sum(f.Area() for f in w.faces("<Z").vals())
+        assert foot > (300 if name == "slots" else 1500)
+
+    @pytest.mark.parametrize("car", ["parked", "at the first tooth", 30.0, 120.0, 200.0, Car5().ends[1]])
+    def test_put_together_no_part_runs_into_another(self, printed, car):
+        """The pinions had no hole for the shaft."""
+        from car4_film import placed
+        from car5_print import together
+        parts = together(printed)
+        assert collisions(self.G, parts, car, lambda *now: {k: v for k, v in placed(*now).items() if k in parts}) == []
+
+
+def dropped(speed: float, foam: float, dull: float):
+    """One card falls on the pad.  (the speed it jumps up with, how deep it sank in in mm)."""
+    import mujoco
+    rig = CarRig5(foam=foam, dull=dull)
+    m = mujoco.MjModel.from_xml_string(f'''<mujoco><option timestep="0.00005"/><worldbody>
+        <geom type="box" size=".1 .1 .015" pos="0 0 -.015" {rig.pad()}/>
+        <body pos="0 0 .0461"><joint type="slide" axis="0 0 1"/><geom type="box" size=".0003 .0325 .0455" mass="0.0023"/></body></worldbody></mujoco>''')
+    d = mujoco.MjData(m)
+    d.qvel[0] = -speed
+    up = low = 0.0
+    for _ in range(1000):
+        mujoco.mj_step(m, d)
+        up, low = max(up, d.qvel[0]), min(low, d.qpos[0] + 0.0006)
+    return up, -1000 * low
+
+
+class TestThePadUnderTheSlots:
+    """A card shoots down into its slot at about 3 m/s, like one dropped from half a metre."""
+
+    def test_it_hardly_springs_back(self):
+        assert dropped(3.2, CarRig5.foam, CarRig5.dull)[0] < 0.25 * 3.2
+
+    def test_lively_foam_would(self):
+        assert dropped(3.2, CarRig5.foam, 0.3)[0] > 0.4 * 3.2
+
+    def test_the_card_sinks_in_by_about_a_millimetre_so_the_blow_is_soft(self):
+        """The pad is 3 mm thick."""
+        from car5_print import PAD
+        assert 0.5 < dropped(3.2, CarRig5.foam, CarRig5.dull)[1] < 0.6 * PAD
+
+    def test_the_older_versions_stay_as_they_were(self):
+        assert CarRig4().pad() == "" and (CarRig4.DEEP, CarRig4.GAP, CarRig4.SIDES) == (3.0, 0.5, None)
+
+
+class TestTheFifthCarInThePhysicsEngine:
+    run = staticmethod(lambda n=18, **how: CarRig5(**{"n": n, "seed": 1, "upto": "slots", "strokes": 4, **how}).run())
+
+    @pytest.mark.parametrize("sleeves", [dict(), dict(card_t=0.63), dict(mu=0.35), dict(rubber=0.6)], ids=["normal", "thick", "grippy", "worn roller"])
+    def test_single_sleeves(self, sleeves):
+        assert all(self.run(feeder=sleeves, seed=s).missed == [] for s in (1, 2, 3))
+
+    @pytest.mark.parametrize("hand", [Push(speed=0.3, pull=3.0), Push(), Push(speed=0.65, pull=8.0)], ids=["gentle", "normal", "hasty"])
+    def test_double_sleeves(self, hand):
+        decks = [self.run(g=DOUBLE, feeder=dict(card_t=0.8), push=hand, seed=s) for s in (1, 2, 3)]
+        assert all(d.missed == [] and d.singly for d in decks)
+
+    def test_turning_round_again_and_again(self):
+        """Small decks hardly ever reach the low end.  So here the racks begin eight slots higher: 40 cards, and nine turns."""
+        g, up = Car5(), 8 * Car5().pitch
+
+        class Short(Car5):
+            ends = property(lambda self: (g.ends[0] + up, g.ends[1]))
+            rack, rack_down = property(lambda self: g.rack + up), property(lambda self: g.rack_down + up)
+            post, shelf = property(lambda self: g.post), property(lambda self: g.shelf)
+        assert all(self.run(n=40, g=Short(), strokes=16, seed=s).missed == [] for s in (1, 2, 3))
+
+    def test_bowed_cards_are_still_the_weak_spot(self):
+        """Bowed by a millimetre.  They come out late, so that they go one slot further, and one in twenty is stuck or lost."""
+        decks = [self.run(feeder=dict(strips=5, curl=1.0), seed=s) for s in range(7000, 7006)]
+        assert sum(len(d.missed) for d in decks) <= 16                             # of 108.  These six decks are worse than most
+
+    def test_bowed_by_half_a_millimetre_they_all_get_there(self):
+        assert all(self.run(feeder=dict(strips=5, curl=0.5), seed=s).missed == [] for s in (7100, 7101, 7102))
+
+    def test_the_slots_have_side_walls_of_their_own(self):
+        """The tray's walls are low, so that one can get at the deck.  With nothing else at their sides the cards got out over them."""
+        class Open(CarRig5):
+            def more(self):
+                return super(CarRig5, self).more()
+        assert sum(len(Open(n=18, seed=s, upto="slots", strokes=4).run().missed) for s in range(7000, 7003)) > 3
+
+    def test_on_a_floor_that_springs_back_a_hasty_hand_loses_cards(self):
+        """Why the pad has to be dead.  They jump out of their slots, up into the way of the car."""
+        lost = lambda dull: sum(len(self.run(push=Push(speed=0.65, pull=8.0), dull=dull, seed=s).missed) for s in range(1, 7))
+        assert lost(0.3) > 0 == lost(CarRig5.dull)
+
+
+class TestAFullDeckInTheFifthCar:
+    """Two minutes each."""
+
+    @pytest.mark.parametrize("how", [dict(n=120, seed=1), dict(n=100, seed=2, g=DOUBLE, feeder=dict(card_t=0.8))], ids=["120 cards", "100 double-sleeved"])
+    def test_it_comes_out_as_one_deck(self, how):
+        run = CarRig5(**how).run()
+        assert run.clean and run.slot == run.plan
+        assert run.one_deck and run.final[0] == run.order
+
+    def test_on_a_slippery_cover_the_cards_feet_slide_away(self):
+        """The slots are full already; only the lifting is played.  Too slippery and some cards end up flat, too rough and they stay an open fan."""
+        from car2 import CarRig2
+
+        class Full(CarRig5):
+            drive = CarRig2.drive
+        flat = lambda cover: Full(n=100, ready=True, seed=1, cover=cover).run().final[3]
+        assert flat(0.22) > 45 > 25 > flat(CarRig5.cover)

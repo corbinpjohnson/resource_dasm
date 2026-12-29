@@ -111,7 +111,7 @@ def solids(g: Car2 = Car2()) -> dict:
         top = p if top is None else top.union(p)
     (x0, x1), rails = reach(g), None
     for s in (NEAR, FAR):
-        shelf = _side(s, g.home - 12, g.rack + 1.5, g.grip / 2 + 1.5, S, -6, -3.4).union(_side(s, g.home - 12, g.rack + 1.5, S - 3, S, -44, -6))
+        shelf = _side(s, g.home - 12, g.shelf, g.grip / 2 + 1.5, S, -6, -3.4).union(_side(s, g.home - 12, g.shelf, S - 3, S, -44, -6))
         rail = _side(s, x0, x1, S, S + 15, -46, -42).union(_side(s, x0, x1, S + 3.5, S + 6.9, -46, -6)).union(shelf)
         rail = rail.union(_side(s, g.post - 5, g.post, S + 12, S + 19, -46, 52))                          # the post
         wide, deep = getattr(g, "flare", (0, 0))
@@ -126,7 +126,7 @@ def solids(g: Car2 = Car2()) -> dict:
             rail = rail.union(_side(s, x0, x1, S + 12, S + 15, -46, 16)).union(_side(s, x0, x1, S + 7, S + 12, g.axle + g.pinion + HIGH + 2, 17.5))
         for i in range(6):                                                    # an open frame on legs
             a = x0 + 6 + i * (x1 - x0 - 6) / 6
-            if a > g.rack or a + 40 < g.home - 12:
+            if a > g.shelf - 1.5 or a + 40 < g.home - 12:
                 rail = rail.cut(_side(s, a, a + (x1 - x0 - 6) / 6 - 6, S - 2, S + 20, -42, -16))
         rails = rail if rails is None else rails.union(rail)
     racks = _teeth(g, NEAR, 1).union(_teeth(g, FAR, -1))

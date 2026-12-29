@@ -141,6 +141,11 @@ class Car2:
         return self.rack
 
     @property
+    def shelf(self) -> float:
+        """The shelf under the parked deck ends here."""
+        return self.rack + 1.5
+
+    @property
     def home(self) -> float:
         """The car is parked here, and the post holds the plate open: drop the deck in."""
         return self.post - self.bay
@@ -217,7 +222,8 @@ def dealt(g: Car2, turns, n: int, **roller) -> tuple:
         at.append(b)
         before, slack, _ = drive.roll(b)
         while (more := len(slots) + 1 + g.trip[0] - before) <= drive.turned - before:        # the roller lets go of a card
-            x = a + math.copysign((slack + more) * g.pitch, b - a) if more > 0 else a
+            start = max(a, g.rack) if b > a else a                                            # below its rack the pinion does not turn
+            x = start + math.copysign((slack + more) * g.pitch, b - a) if more > 0 else a
             slots.append(min(max(int(x // g.pitch), 0), g.slots - 1))
     return slots[:n], at
 
@@ -306,7 +312,7 @@ class CarRig2(CarRig):
         """The shelf under the car at the low end: the first card of a dropped deck stands on it.
         Two strips, one on each side of the roller, under the corners of the cards."""
         a, hy, y = self.rig(), self.g.d.card_y / 2 + 1, self.g.grip / 2 + 1.5
-        return [a._box(self.g.home - 12, self.g.rack + 1.5, *side, self.guide - 3, self.guide - 0.4) for side in ((-hy, -y), (y, hy))]
+        return [a._box(self.g.home - 12, self.g.shelf, *side, self.guide - 3, self.guide - 0.4) for side in ((-hy, -y), (y, hy))]
 
     def held(self, t, car, back):
         """The post stands still while the car rolls away uphill, so the plate closes on the deck.  With the car empty,

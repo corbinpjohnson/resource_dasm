@@ -134,6 +134,9 @@ class CarRig:
 
     HOLD = 0.35                    # s after the drop, the plate behind the deck is let go
     WAIT = 0.55                    # s after the drop, the car starts to roll
+    DEEP = 3.0                     # mm, the floor of the tray
+    SIDES = None                   # mm, how high the walls of the tray are, all but the one at the low end (None: up to the slots)
+    GAP = 0.5                      # mm between that floor and the walls of the slots
 
     def rig(self) -> Rig:
         return Rig(self.g.d, n=self.n, seed=self.seed, timestep=self.timestep, **{"weight": 0.05, **self.feeder})
@@ -152,6 +155,10 @@ class CarRig:
     def more(self) -> list:
         """What else stands on the slots."""
         return []
+
+    def pad(self) -> str:
+        """What the floor of the tray is made of, if it is not bare print."""
+        return ""
 
     def drive(self, rng: random.Random, dt: float) -> tuple:
         """(the slot each card is meant for, place of the car in mm and turns of the pick roller at every time step)."""
@@ -190,7 +197,7 @@ class CarRig:
                     f'pos="{W / 2 * MM} {s * (hy + wide / 2 + 0.5 / math.cos(tilt)) * MM} {(zt - deep / 2) * MM}"/>' for s in (-1, 1)]
         for i in range(g.slots + 1):
             x = i * g.pitch
-            top.append(box(x - f, x + f, -hy, hy, z + 0.5, zt - (1 if i < g.slots else 0)))
+            top.append(box(x - f, x + f, -hy, hy, z + self.GAP, zt - (1 if i < g.slots else 0)))
             if i < g.slots:
                 top.append(self.slab((x - f, zt), (x + g.pitch - f - g.mouth, zr)))
         top += self.more()
@@ -201,8 +208,9 @@ class CarRig:
         moves = (f'<body name="top"><joint name="top" {self.opens()[0]}/>{"".join(top)}{heavy}'
                  f'<body name="car"><joint name="car" type="slide" axis="1 0 0"/>{"".join(fixed)}{heavy}{moving}</body></body>')
         # the tray: a floor and four walls
-        tray = [box(-6, W + 6, -hw - 3, hw + 3, z - 3, z), box(-6, -3, -hw, hw, z, zr - 1), box(W + 3, W + 6, -hw, hw, z, zr - 1)]
-        tray += [box(-6, W + 6, s * hw, s * (hw + 3), z, zr - 1) for s in (-1, 1)]
+        rim = zr - 1 if self.SIDES is None else z + self.SIDES
+        tray = [box(-6, W + 6, -hw - 3, hw + 3, z - self.DEEP, z, self.pad()), box(-6, -3, -hw, hw, z, zr - 1), box(W + 3, W + 6, -hw, hw, z, rim)]
+        tray += [box(-6, W + 6, s * hw, s * (hw + 3), z, rim) for s in (-1, 1)]
         if self.filled:
             tray += [box(i * g.pitch + f, i * g.pitch + f + self.filled * 0.6, -d.card_y / 2, d.card_y / 2, z, z + d.card_z) for i in range(g.slots)]
         lean = math.radians(g.lean)
