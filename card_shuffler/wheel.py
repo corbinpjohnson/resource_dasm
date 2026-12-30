@@ -34,6 +34,7 @@ class Wheel:
     high: float = 54.0             # ... and from here to the top, so that a bowed deck may keep its bow
     hollow: float = 3.0            # between them the guard stands back
     slick: float = 0.15            # the tape they are covered with
+    cork: float = 0.35             # friction of the pad on the plate, across from the roller: more than two sleeves have, less than the rubber.  Otherwise the last card goes along with the one before
     ease: float = 10.0             # mm, the rubber begins with a ramp
     roller: float = 18.0           # it hands the front card to the puller
     axle: float = 4.0
@@ -95,12 +96,12 @@ class WheelRig:
     timestep: float = 1e-4
     watch_every: float = 0.0
     above: float = 25.0
-    band: float = 8.0             # N, a spring presses the plate behind the deck
+    band: float = 5.0              # N, a spring presses the plate behind the deck: 4 to 8.  Less, and the deck does not follow; more, and the front card drags the second one through
     plate: float = 0.05            # kg
     press: float = 5.0             # N, the spring of the lip
     lazy: float = 5.0              # N s/m, its damping
     pinch: float = 30.0            # N, the shoe
-    tyre: float = 30.0             # N/mm, the roller's rubber lies on something soft: here its axle gives instead
+    tyre: float = 10.0             # N/mm, the roller's rubber lies on something soft: here its axle gives instead
     rub: float = 0.03              # kg, what moves then
     soft: float = 0.0008           # s, how springy the rubber itself is
     calm: float = 15.0              # N s/m
@@ -244,7 +245,8 @@ class WheelRig:
                f'euler="{math.pi/2} 0 0" friction="{a.rubber} 0.001 0.0001" priority="1" solref="{self.soft} 1" mass="0.001"/>' for y0, y1 in g.bands) + '</body>'
                f'<body name="shoe" pos="{-g.shoe*MM} 0 {g.nip*MM}"><joint name="shoe" type="slide" axis="1 0 0" damping="{self.calm}" limited="true" solreflimit="{4*self.timestep} 1" range="-0.003 {(a.card_t+g.room-g.open)*MM}"/>'
                + "".join(f'<geom type="cylinder" pos="0 {(y0+y1)/2*MM} 0" size="{g.shoe*MM} {(y1-y0)/2*MM}" euler="{math.pi/2} 0 0" {tape} mass="0.003"/>' for y0, y1 in g.bands) + '</body>')
-        back = "".join(box(0, 6, -40, 40, z0, z1, f'mass="{a.weight/2}" {tape}') for z0, z1 in ((0, g.low), (g.high, 66)))
+        cork = f'friction="{g.cork} 0.001 0.0001" priority="1"'
+        back = "".join(box(0, 6, -40, 40, z0, z1, f'mass="{a.weight/2}" {how}') for z0, z1, how in ((0, g.low, cork), (g.high, 66, tape)))
         back += box(g.hollow, 6, -40, 40, g.low, g.high, tape + ' mass="0.001"')
         back += plate((1, g.low), (g.hollow + 1, g.low + 12), 40, 2, tape + ' mass="0.001"')
         latch = f'<body name="latch"><joint name="latch" type="slide" axis="1 0 0"/>{heavy}{box(-8, g.gate + 0.6, -hy, hy, -bz - 4, -bz - 2.6)}</body>'
