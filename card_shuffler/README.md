@@ -617,7 +617,7 @@ MuJoCo, final geometry. A deck is "clean" when each card went singly into its sl
 | 100 cards, worn roller | 1 of 1 | 13.4 s |
 | 100 cards, bowed 2 mm forward | 2 of 2 | 13.2, 13.9 s |
 | 100 cards, bowed 2 mm back | 2 of 2 | 13.2, 13.7 s |
-| 100 cards, bent 1 mm, both ways mixed | 2 of 2, but the last 2 and 4 cards leaned or lay on their side in the tray | 13.3, 13.6 s |
+| 100 cards, bent 1 mm, both ways mixed | 2 of 2, but the last one or two cards leaned in the tray | 13.3, 13.6 s |
 
 Small decks, to find the rare faults (24 cards, 32 decks each, 768 cards; how many went wrong):
 
