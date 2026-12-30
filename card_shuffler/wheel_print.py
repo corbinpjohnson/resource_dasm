@@ -40,7 +40,7 @@ MODULE, WHEEL_TEETH, PINION_TEETH = 1.5, 144, 12
 ROLLER_TEETH, PULLER_TEETH = 41, 13         # module 1, on the other side
 TOMBOLA = Drum()                   # the pins in it say which slots get a card, see pindrum.py
 DRUM, PINS, FULL = TOMBOLA.r, TOMBOLA.pins, TOMBOLA.pins - TOMBOLA.slim
-PIN, WAIST, NOTCH, DEEP = TOMBOLA.pin, 2.6, TOMBOLA.wide, TOMBOLA.deep
+PIN, WAIST, NOTCH, DEEP = TOMBOLA.pin, 2.4, TOMBOLA.wide, TOMBOLA.deep
 FEEL = TOMBOLA.feel                # the lever's foot feels the pins here, degrees
 ROD, SCREW, PILOT = 5.0, 3.4, 2.6  # the puller's steel rod; holes for screws of 3 mm to go through, and to bite
 
@@ -52,7 +52,7 @@ def at(r, deg) -> tuple:
 
 def up(w, g: Wheel):
     """From the feeder's frame to the machine's."""
-    x, z = at(g.floor, g.at)
+    x, z = spot(g, 0, 0)
     return w.rotate((0, 0, 0), Y, 90 - g.at).translate((x, 0, z))
 
 
@@ -186,6 +186,8 @@ def crank_wheel(g: Wheel):
     drum = drum.cut(ring(DRUM - 1, DRUM + 2.6, *_blade_y(0.4)))
     w = w.union(drum).union(rod(16, FIN + 2, y1 + 1)).union(hexagon(24, FIN - 16, FIN + 3))
     w = w.cut(_open(DRUM + DEEP + 5, r - 7.5, y0 - 2, y1 + 5, range(0, 360, 60)))
+    for i in range(g.slots):                                                # a dot for each slot: there the pinion's dot has to be, or the cards come too soon or too late
+        w = w.cut(rod(1.5, y1 + 1.4, y1 + 3, *at(r - 5, math.degrees(math.atan2(z, x)) + i * a)))
     return w.cut(rod(SCREW / 2 + 0.6, FIN - 20, y1 + 5)).cut(rod(4.5, y1 - 2, y1 + 5)).union(rod(9, y0 + 2, y1 + 1, 62, 0)).cut(rod(SCREW / 2, y0 - 1, y1 + 5, 62, 0))
 
 
@@ -389,7 +391,9 @@ def scraper(g: Wheel):
 
 
 ARM, BESIDE = 26.0, 6.1            # the strips' arm is so long; the lever's post lies against its round end
-LEVER = ((-6, 6.0), (40, 11.0), (95, 11.0), (106, 6.5), (140, 6.5), (172, 5.0))     # half the lever's width, so far from its foot: a narrow one would bend more than the strips move
+LEVER = ((-6, 6, 6), (20, 11, 11), (50, 14, 15), (95, 12, 15), (106, 6.5, 15), (116, 6.5, 14), (126, 6.5, 6.5), (140, 6.5, 6.5), (172, 5, 5))
+#                                    so far from its foot: its width to the left of its middle, where the pinion is, and to the right.  Half as wide it would bend more than the strips move, see `gives`
+THICKER = ((DRUM + DEEP + 4.2, 100.0, 2.8), (100.0, 110.5, 0.9), (110.5, 140.0, 2.8))       # from this radius to that one the lever reaches so far out of the wall
 HOOK = (-36.0, 22.0)               # x, z in the feeder's frame: a screw, and a rubber band from there to the arm.  It draws the strips out
 
 
@@ -406,8 +410,30 @@ def _long(g: Wheel, more=0.0) -> list:
     low, high, _ = _lever_line(g)
     l = math.dist(low, high)
     u = (high[0] - low[0]) / l, (high[1] - low[1]) / l
-    side = lambda s: [(low[0] + u[0] * a + s * u[1] * (h + more), low[1] + u[1] * a - s * u[0] * (h + more)) for a, h in LEVER]       # noqa: E731
+    side = lambda s: [(low[0] + u[0] * a + s * u[1] * (h[s > 0] + more), low[1] + u[1] * a - s * u[0] * (h[s > 0] + more)) for a, *h in LEVER]       # noqa: E731
     return side(1) + side(-1)[::-1]
+
+
+def _thick(r) -> tuple:
+    """(y0, y1) of the lever so far from the wheel's axle: it lies in a hollow of the wall, and is thicker where the crank wheel and the pinion leave room."""
+    more = next((y for r0, r1, y in THICKER if r0 <= r < r1), -0.1)
+    return OUT - 2.1, OUT + more
+
+
+def gives(g: Wheel, brace: float, stiff: float = 2600.0) -> float:
+    """mm: so much the lever bends at the strips, when a pin holds them back against a spring of `brace` Nm.  Printed PLA has 2600 N/mm2 or more."""
+    low, high, pivot = _lever_line(g)
+    l, p, push = math.dist(low, high), math.dist(low, pivot), 1000 * brace / ARM
+    bent, da = 0.0, l / 600
+    for i in range(600):
+        a = (i + 0.5) * da
+        k = next(k for k in range(len(LEVER) - 1) if a < LEVER[k + 1][0])
+        (a0, *w0), (a1, *w1) = LEVER[k], LEVER[k + 1]
+        wide = sum(w0) + (sum(w1) - sum(w0)) * (a - a0) / (a1 - a0)
+        y0, y1 = _thick(math.hypot(*(b + (c - b) * a / l for b, c in zip(low, high))))
+        turns = (l - p) / p * a if a < p else l - a                         # mm: the moment there, for each N at the end
+        bent += push * turns ** 2 / (stiff * (y1 - y0) * wide ** 3 / 12) * da
+    return bent * (g.pivot[1] - g.axle) / ARM
 
 
 def _post(g: Wheel) -> tuple:
@@ -497,10 +523,11 @@ def chain(g: Wheel, wheel: float, pin: bool = True) -> tuple:
 def lever(g: Wheel):
     """Its curved foot feels the pins that go by; the post on its other end pushes the strips' arm.  Flat on the bed, foot and post up."""
     (low, high, pivot), shaft, post = _lever_line(g), places(g)["strips"], _post(g)
-    y0, y1 = OUT - 2.1, OUT - 0.1
+    y0, y1 = _thick(0)
     foot, (b0, b1), deep = _foot(g), _blade_y(), DRUM - 2.0
     w = _prism_y(_long(g), y0, y1).union(rod(10, y0, y1, *shaft)).union(plank(high, post, 4, y0, y1)).union(rod(4, y0, y1, *post)).union(rod(2.5, y0, OUT + 3.0, *post))
-    for r0, r1, y in ((DRUM + DEEP + 4.2, 100.5, OUT + 2.8), (100.0, 110.6, OUT + 0.9), (110.5, 140, OUT + 2.8)):       # it is thicker where the crank wheel and the pinion leave room
+    for r0, r1, more in THICKER:
+        y = OUT + more
         w = w.union(_prism_y(_long(g), y1 - 0.1, y).intersect(ring(r0, r1, y0, y)).cut(rod(10.8, y0, y + 1, *shaft)).cut(plank(shaft, _peg(g), 5, OUT, y + 1)).cut(rod(11.8, OUT + 1, y + 1, *places(g)["roller"])))
     spine = _prism_y(foot, OUT + 0.2, b1).intersect(rod(deep, OUT, b1))      # it stays clear of the pins; only the blade runs in the groove
     stem = _prism_y(foot, y0, b1).intersect(rod(deep, y0, b1)).intersect(rod(8, y0, b1, *low))
@@ -560,6 +587,9 @@ GRIP = 23.0                        # z: and there they draw the plate.  Higher u
 TIED = (OUT + 9.4, OUT + 13.0)     # y, the groove for such a band: outside the gears
 
 
+LEDGE = 0.05                       # mm, between the backs of the strips and their ledge, when they are in line with the guard
+
+
 def cheek(g: Wheel, s):
     """A wall of the feeder: the cards' edges run along it, the pressure plate hangs in its two slots.
     In the corner stands the foot of the guard, on both sides of the strips.  Printed on its outer face."""
@@ -585,6 +615,11 @@ def cheek(g: Wheel, s):
         w = w.cut(bite(spot(g, *c), y[0] - 1, y[1] + 1))
     for a in itertools.chain(*EARS):
         w = w.cut(screw(at(g.rim + 6, a), s * IN, s))
+    for k in range(9):                                                      # and behind the strips a ledge: there they stop, in line with the guard.  It grows out of the foot at 45 degrees
+        t, y0 = 0.25 * (k + 1), g.corner + 2.4 - 0.25 * k if k < 8 else g.corner - 4.0
+        w = w.union(up(_prism_y([(-1.0, g.foot), (-1.0, g.low), (-1.7 - LEDGE, g.low), (-3.6 - LEDGE, 9), (-3.6 - LEDGE - t, 9), (-1.7 - LEDGE - t, g.low), (-1.7 - LEDGE - t, g.foot)] if k < 8 else
+                                [(-1.7 - LEDGE, g.foot), (-1.7 - LEDGE, g.low), (-3.6 - LEDGE, 9), (-3.6 - LEDGE - t, 9), (-1.7 - LEDGE - t, g.low), (-1.7 - LEDGE - t, g.foot)], *sorted((s * y0, s * (g.corner + 2.65))))
+                           , g))
     return w.union(up(_prism_y([(0, g.foot), (0, g.low), (-g.hollow - 1.5, g.low + g.steep), (-g.hollow - 3.0, g.low + g.steep), (-3.6, 9), (-1.7, g.low), (-1.7, g.foot)], *sorted((s * g.corner, s * (CHEEK + 0.5)))), g))
 
 
@@ -758,11 +793,16 @@ def spool(g: Wheel, s, y0=OUT + 0.3):
     return w if s > 0 else w.rotate((x, 0, 0), (x, 0, 1), 180)
 
 
-def band(g: Wheel, s, plate_=0.0, drop=0.0):
+def strand(plate_=0.0, drop=0.0) -> tuple:
+    """The part of a rubber band that follows the plate: from the spool in front to the plate's arm."""
+    return (PULL[0], PULL[1] + 3.8), (9 + plate_, GRIP + 3.1 - drop)
+
+
+def band(g: Wheel, s, plate_=0.0, drop=0.0, whole=True):
     """A rubber band: from the post at the back, round the spool in front, to the arm of the plate."""
     y, (x, z), end = sorted((s * (TIED[0] + 1.6), s * (TIED[1] - 0.4))), PULL, _tabs(g)[2]
-    turn = ring(3.3, 4.3, *y).translate((x, 0, z)).cut(_box(x, x + 9, -99, 99, z - 9, z + 9))
-    return turn.union(plank((x, z + 3.8), (9 + plate_, GRIP + 3.1 - drop), 0.5, *y)).union(plank((x, z - 3.8), (end[0], end[1] - 3.8), 0.5, *y))
+    turn = ring(3.3, 4.3, *y).translate((x, 0, z)).cut(_box(x, x + 9, -99, 99, z - 9, z + 9)).union(plank((x, z - 3.8), (end[0], end[1] - 3.8), 0.5, *y))
+    return turn.union(plank(*strand(plate_, drop), 0.5, *y)) if whole else turn
 
 
 # ------------------------------------------------------------- the latch: as long as there are cards in the hopper, the crank turns only forward
@@ -927,7 +967,7 @@ def screws(g: Wheel = Wheel()) -> list:
     return out + [("pinion", p["roller"], 1, ("roller",)), ("drive gear", p["roller"], -1, ("roller",)), ("strips' arm", p["strips"], 1, ("strips",))]
 
 
-OTHER_SCREWS = 3                   # two hold the roof on the plate, one the clip on the shutter
+OTHER_SCREWS = 6                   # two hold the roof on the plate, two the plate to its guides (through the arms), one the clip on the shutter, and one sets the latch
 
 
 def held(found: dict, screw_: tuple) -> dict:
@@ -952,8 +992,8 @@ def pieces(g: Wheel = Wheel()) -> dict:
     line = math.degrees(math.atan2(p["puller"][1] - p["roller"][1], p["puller"][0] - p["roller"][0]))
     y0, y1 = RING
     to = lambda w, n: w.translate((p[n][0], 0, p[n][1]))                    # noqa: E731
-    small = gear(MODULE, PINION_TEETH, y0, y1, shift=0.3, turn=mate + 180).cut(hexagon(8.2, y0 - 1, y1 + 1).rotate((0, 0, 0), Y, tip))
-    drive = gear(1, ROLLER_TEETH, -OUT - 8, -OUT - 1, shift=-0.2, turn=line).cut(hexagon(8.2, -OUT - 9, 0).rotate((0, 0, 0), Y, tip))
+    small = gear(MODULE, PINION_TEETH, y0, y1, shift=0.3, turn=mate + 180).cut(hexagon(8.2, y0 - 1, y1 + 1).rotate((0, 0, 0), Y, tip + 360 * slots_by(g))).cut(rod(1.2, y1 - 1, y1 + 1, *at(6.6, mate + 180)))      # its dot belongs beside one of the crank wheel's
+    drive = gear(1, ROLLER_TEETH, -OUT - 8, -OUT - 1, shift=-0.2, turn=line).cut(hexagon(8.2, -OUT - 9, 0).rotate((0, 0, 0), Y, tip + 360 * slots_by(g)))
     driven = gear(1, PULLER_TEETH, -OUT - 8, -OUT - 1, shift=0.2, turn=line + 180 + 180 / PULLER_TEETH).cut(rod(ROD / 2 + 0.05, -OUT - 9, 0))
     out = {
         "wheel": Piece(wheel(g), (X, 90)), "disc": Piece(disc(g), (X, 90)), "crank_wheel": Piece(crank_wheel(g), (X, -90)), "knob": Piece(knob(g), (X, 90)),
@@ -998,6 +1038,7 @@ def moved(found: dict, g: Wheel = Wheel(), wheel=0.0, shutter=0.0, plate=0.0, pi
     turn(("puller_gear", "rod", "tubes"), p["puller"], -wheel * k * ROLLER_TEETH / PULLER_TEETH)
     turn(("shutter", "clip"), (0, 0), shutter)
     lever_, arm, _ = chain(g, wheel, pin)
+    lever_, arm = max(lever_, _least(lambda d: _follow(g, d - 4) >= 0) - 4), max(arm, 0.0)        # there the ledge stops the strips, and the lever bends
     turn(("strips", "strips_arm"), p["strips"], -arm)
     turn(("lever",), _lever_line(g)[2], -lever_)
     (x0, z0), (x1, z1) = spot(g, 0, 0), spot(g, 1, 0)
@@ -1006,7 +1047,9 @@ def moved(found: dict, g: Wheel = Wheel(), wheel=0.0, shutter=0.0, plate=0.0, pi
         turn(("latch",), spot(g, *LATCH), -held_by(g, plate))
     for n, s in (("band0", 1), ("band1", -1)):
         if n in out:
-            out[n] = up(band(g, s, plate, drop), g)
+            out[n] = up(band(g, s, plate, drop, whole=f"strand{n[-1]}" not in out), g)
+        if (n := f"strand{n[-1]}") in out:
+            out[n] = up(plank(*strand(plate, drop), 0.5, *sorted((s * (TIED[0] + 1.6), s * (TIED[1] - 0.4)))), g)
     for n, far, low in (("plate", plate, drop), ("roof", plate, drop), ("plate_arm", plate, drop), ("plate_arm0", plate, drop), ("plate_arm1", plate, drop), ("lip", back, 0.0)):
         if n in out:
             out[n] = out[n].translate(((x1 - x0) * far + (z1 - z0) * low, 0, (z1 - z0) * far - (x1 - x0) * low))

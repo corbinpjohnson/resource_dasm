@@ -1,7 +1,7 @@
 """The chance in version 6: a drum with 12 notches, and 20 loose pins in it, like a tombola.
 
 The drum turns with the wheel, one notch for each slot.  At the bottom a pin falls into every notch and is carried up past a lever.
-14 pins have are full: they push the lever, the feeder opens, and that slot gets a card.  6 have a waist, the lever does not feel them, and that slot stays empty.
+14 pins are full: they push the lever, the feeder opens, and that slot gets a card.  6 have a waist, the lever does not feel them, and that slot stays empty.
 Which pin falls into which notch is chance, and it is another one every time.  No pin in the notch: no card, so nothing can go wrong then.
 
     Drum, comes_up()        the drum in the physics engine: the pins that pass the lever, one after the other

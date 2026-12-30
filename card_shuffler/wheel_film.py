@@ -27,7 +27,7 @@ CARD = WheelRig().rig().d
 GREEN, BLUE, ORANGE, RED, DARK, VIOLET, TEAL, STEEL, RUBBER = "#3f9b4f", "#4a78b5", "#f0a030", "#c65a45", "#3b4a57", "#8a6fb8", "#2f7d78", "#a9b4bd", "#22282e"
 COLOUR = {"wheel": ORANGE, "disc": ORANGE, "crank_wheel": GREEN, "knob": DARK, "side_far": BLUE, "side_near": BLUE, "shutter": RED, "comb_low": GREEN, "comb_high": GREEN, "stand_far": TEAL, "stand_near": TEAL, "crossbar": TEAL,
           "tray": VIOLET, "apron": VIOLET, "scraper": BLUE, "clip": GREEN, "tray_roller": DARK, "cheek_far": VIOLET, "cheek_near": VIOLET, "floor": VIOLET, "lip": RED, "guard": VIOLET, "strips": GREEN, "strips_arm": GREEN, "lever": RED,
-          "roller": DARK, "pinion": DARK, "drive_gear": DARK, "puller_gear": DARK, "fork": GREEN, "front": VIOLET, "plate": DARK, "roof": DARK, "plate_arm": DARK, "spool": GREEN, "post": GREEN, "latch": RED, "band": RUBBER, "pin_full": RED, "pin_slim": STEEL,
+          "roller": DARK, "pinion": DARK, "drive_gear": DARK, "puller_gear": DARK, "fork": GREEN, "front": VIOLET, "plate": DARK, "roof": DARK, "plate_arm": DARK, "spool": GREEN, "post": GREEN, "latch": RED, "band": RUBBER, "strand": RUBBER, "pin_full": RED, "pin_slim": STEEL,
           "rod": STEEL, "tubes": RUBBER, "tread": RUBBER}
 SUN = (320, 520, 760)               # it shines on the side of the crank
 GLASS = {"side_near", "crank_wheel", "disc", "stand_near", "cheek_near", "knob"}               # what stands between the eye and the cards
@@ -40,6 +40,8 @@ def solids(g: Wheel = Wheel()) -> dict:
     for n in ("tray_roller", "crossbar", "cord_bar", "plate_arm", "spool", "post"):
         del out[n]
     for i, s in enumerate((1, -1)):
+        y = sorted((s * (W.TIED[0] + 1.6), s * (W.TIED[1] - 0.4)))
+        out |= {f"band{i}": W.up(W.band(g, s, whole=False), g), f"strand{i}": W.up(W.plank(*W.strand(), 0.5, *y), g)}
         out |= {f"plate_arm{i}": W.up(W.plate_arm(g, s), g), f"spool{i}": W.up(W.spool(g, s), g), f"post{i}": W.up(W.spool(g, s, W.IN), g)}
     out.update({f"tray_roller{i}": W.tray_roller(g, u) for i, u in enumerate(W.ROLLS)})
     out.update({f"crossbar{i}": W.crossbar(g, i) for i in range(3)})
@@ -60,8 +62,18 @@ def placed(g: Wheel, now: dict) -> dict:
     out |= turned(("puller_gear", "rod", "tubes"), p["puller"], now["wheel"] * k * W.ROLLER_TEETH / W.PULLER_TEETH)
     out |= turned(("shutter", "clip"), (0, 0), now["shutter"]) | turned(("strips", "strips_arm"), p["strips"], now["strips"]) | turned(("lever",), W._lever_line(g)[2], now["strips"] * W._ends(g)[1] / W._out(g))
     out["plate"] = out["roof"] = out["plate_arm0"] = out["plate_arm1"] = at(np.array([x1 - x0, 0, z1 - z0]) * now["plate"])
+    out |= turned(("latch",), W.spot(g, *W.LATCH), W.held_by(g, now["plate"]))
+    out["strand0"] = out["strand1"] = _stretched(*(W.spot(g, *q) for q in (*W.strand(), W.strand(now["plate"])[1])))
     out["tray"] = at(np.array([down[0], 0, down[1]]) * now["tray"])
     return out
+
+
+def _stretched(fixed, end, to) -> list:
+    """The matrix that leaves one end of a straight band where it is, and takes the other one from `end` to `to`."""
+    a, b, c = (np.array([q[0], 0, q[1]]) for q in (fixed, end, to))
+    frame = lambda v: np.array([v, (0, 1, 0), np.cross(v, (0, 1, 0)) / np.linalg.norm(v)]).T                                    # noqa: E731  along the band, across, and its thickness
+    t = frame(c - a) @ np.linalg.inv(frame(b - a))
+    return at(a - t @ a, t)
 
 
 def made(g: Wheel, open_: tuple = (), cut=None) -> list:
@@ -135,7 +147,7 @@ def in_hand(g: Wheel, u: float) -> np.ndarray:
     return np.array([up[0], 0, up[1]]) * 112 * min(1, 2 * u) + np.array([-150, 0, 10]) * max(0, 2 * u - 1)
 
 
-BEFORE = ("lever", "strips_arm", "pinion", "side_near", "crank_wheel", "cheek_near", "disc", "knob", "scraper")         # what stands before the feeder, seen from the side of the crank
+BEFORE = ("lever", "strips_arm", "pinion", "side_near", "crank_wheel", "cheek_near", "disc", "knob", "scraper", "band0", "strand0", "plate_arm0", "spool0", "post0")         # what stands before the feeder, seen from the side of the crank
 
 
 def storyboard(run) -> list:
@@ -152,6 +164,8 @@ def storyboard(run) -> list:
     )
     x, z = W.places(Wheel())["roller"]
     feeds, pins = begins + 1.2, begins + 2.0
+    last = float(run["t"][np.flatnonzero((run["plate"] > 1.0) & (run["t"] < turns))[-1]])                                       # the last card leaves the hopper
+    lx, lz = W.spot(Wheel(), 0, 56)
     return [
         View(0, 0, 7, "The whole machine. It works by hand, without a motor", whole, 960, 62, 16, clear=1.0, glide=7, sweep=360, empty=True),
         View(0, 0, 7, "Drop the deck in, turn the crank, take the deck out", whole, 960, 70, 14, clear=0.25, empty=True, tags=names),
@@ -161,6 +175,8 @@ def storyboard(run) -> list:
         View(pins, pins + 0.9, 11, "Loose pins, like bingo balls, choose the slots (slow)", (14, 0, 8), 330, 88, 6, clear=0.12,
              tags=(Tag("Full pin at the lever: a card", "side_near", (43, 60, -8), (-190, 120), 1.4), Tag("Thin pin: no card", "side_near", (0, 60, -44), (260, 60), 2.8))),
         View(begins, turns, turns - begins, f"The whole deck at real speed: {turns - begins:.0f} seconds", whole, 900, 66, 18, clear=0.2),
+        View(last - 0.7, last + 0.2, 7, "From behind: a latch, so it only turns forward", (lx, 0, lz), 230, -80, 8, clear=1.0,
+             tags=(Tag("It lets go when the last card is gone", "side_far", (lx, -62, lz), (-230, -150), 1.0),)),
         View(turns, turns + 0.9, 7, "3. Turn back: the flap opens, the cards drop out (slow)", low, 520, 78, 10, clear=0.15),
         View(turns + 0.9, end, end - turns - 0.9, "The tray rolls away under the growing deck (real speed)", low, 560, 72, 14, clear=0.2),
         View(end, end, 4, "4. Take the deck", (-110, 0, -90), 640, 78, 22, clear=0.2, takes=(0.0, 1.0)),

@@ -41,7 +41,7 @@ class Wheel:
     fin: float = 0.84
     tip: float = 0.5               # the fins end so far inside the rim: a bent card slips out under a fin where there is room
     # the feeder on top: card, gate, roller as in car5.py.  Its frame: z up along the card, x from the roller into the deck
-    at: float = 70.0              # the cards come down on this radius
+    at: float = 70.0              # the cards come down along this radius
     floor: float = 112.0           # their feet stand so far from the axle
     gate: float = 0.92             # from the guard to the far edge
     bevel: tuple = (3.0, 1.2)      # that edge slopes: so far back, so far down.  It is slick
@@ -74,9 +74,10 @@ class Wheel:
     shoe: float = 1.5              # a slick round shoe on a spring presses the card on it
     open: float = 0.40             # mm between the two when no card is there
     bay: float = 96.0              # the plate goes back so far: a deck of 120 cards, and room for the hand
-    aim: float = -10.0            # further from the pile that is in the slot already, but at -12 a card with 2 mm of bow meets the other wall.  When the roller takes hold of a card, the middle of its slot is so many degrees before the gate
+    aim: float = -12.0            # when the roller takes hold of a card, the middle of its slot is so many degrees before the gate.  Its foot then has 11 mm to the fin in front, and its tail 7 to 9 mm to the one behind: room for a pile of 12.  At -10 a pile of 10 pushed the tail of the last card while the gate still held it, and the foot swung over to the other fin
     lift: float = 1.4              # the guard's strips beside the roller stand out so far: they hold the deck off the rubber and close the gate.  A spring does that.  Only a full pin under the lever lets them go back
-    behind: float = 0.5            # mm: they go back behind the guard's face, by so much: the lever that pushes them is plastic and bends.  0.3 mm in front of it, and the gate is too narrow for a card
+    behind: float = 1.0            # mm: a full pin would draw them so far behind the guard's face ...
+    ledge: float = 0.0             # ... but a ledge stops them so far behind it: in line with it.  So it does not matter how much the lever bends (`WheelRig.bends`).  0.3 mm in front of it, and the gate is too narrow for a card; 0.1 mm behind it, and beside a bent card the foot of the next one may slip through
     corner: float = 27.5           # mm along the axle: from here outwards the guard's foot does not move, the strips are further in
     pivot: tuple = (-10.0, 26.0)   # x, z: the strips hang on a shaft there
     foot: float = -0.8             # and they end so low: any lower, and they would hit the lip when they come forward
@@ -92,7 +93,7 @@ class Wheel:
     rails: tuple = (41.0, 46.7)    # mm along the axle, on both sides: two rails that stand still, on the right and on the left ...
     ribs: tuple = (11.0, 19.0)     # ... and two on the shutter, further in: it can go behind the others
     comb: float = 3.0              # they reach so far inside the tips of the fins, which have notches there: no card can lie down over a fin
-    calm_by: tuple = (8.0, 16.0, 24.0)      # degrees behind the gate: from the first to the second they are deepest, at the third they are back
+    calm_by: tuple = (6.0, 15.0, 24.0)      # degrees behind the gate: from the first to the second they are deepest, at the third they are back.  From 8 on is too late: a bent card has jumped up from the hub by then, and folds over a fin
     ready_by: tuple = (50.0, 24.0)          # and before the gate: from the first to the second they come in, so that cards that lie loose are down when they pass it
     shy: float = 1.5               # but there only so far inside the tips: a card pressed on the hub jumps when it is let go
     tooth: float = 0.6             # before the gate they end in a tooth beside the card's path, so far behind its back: no card can touch the puller from below
@@ -148,14 +149,14 @@ class WheelRig:
     timestep: float = 1e-4
     watch_every: float = 0.0
     above: float = 25.0
-    band: float = 5.0              # N, a spring presses the plate behind the deck: 4 to 8.  Less, and the deck does not follow; more, and the front card drags the second one through
-    stretch: float = 0.035         # N/mm more behind a thicker deck: the deck leans back, and the spring has to carry that too
+    band: float = 5.0              # N, rubber bands draw the plate against the deck: 4 to 8.  Less, and the deck does not follow; more, and the front card drags the second one through
+    stretch: float = 0.03          # N/mm more behind a thicker deck: the deck leans back, and the spring has to carry that too
     plate: float = 0.05            # kg
-    press: float = 8.0             # N, the spring of the lip
+    press: float = 20.0            # N, the springs of the lip.  With 8 a bowed card that goes through pushes it open, and the foot of the next one slips in: 2 of 32 bent decks
     lazy: float = 5.0              # N s/m, its damping
     pinch: float = 30.0            # N, the shoe
-    brace: float = 0.25            # Nm, the spring on the strips.  With 0.16 a card whose foot stands on the lip already holds them back, and falls through by itself
-    bends: float = 0.3             # mm: the lever bends, and the strips do not go back all the way
+    brace: float = 0.4             # Nm, the spring on the strips.  With 0.25 the foot of a bent card in a thick deck holds them back once in 20 times: the gate stays open, and the card falls through where it likes
+    bends: float = 0.75            # mm: against that spring the lever bends, and the strips do not go back all the way (wheel_print.gives)
     tyre: float = 10.0             # N/mm, the roller's rubber lies on something soft: here its axle gives instead
     rub: float = 0.03              # kg, what moves then
     soft: float = 0.0008           # s, how springy the rubber itself is
@@ -169,6 +170,7 @@ class WheelRig:
     pours: float = 1.6             # turns back
     spare: int = 14                # slots that go by after the last card
     upto: str = "deck"
+    only: int = None               # it stops after so many cards: how does it deal from a thick deck?
     already: int = 0               # so many cards are in the wheel when it starts: the end of a long deck, without the wait
     pins: list = None              # or so: slot by slot, is there a full pin?
     ahead: float = None            # slots, before the first one comes by that can have a pin.  There are none in the drum's notches yet, see pindrum.py; None: 1 to 2, by chance
@@ -312,7 +314,7 @@ class WheelRig:
         foot = lambda y0, y1: "".join(box(-1.7, 0, *sorted((s * y0, s * y1)), g.foot, g.low, tape) + plate((-0.85, g.low), (-g.hollow - 2.35, g.low + g.steep), (y1 - y0) / 2, 1.7, tape, y=s * (y0 + y1) / 2) for s in (-1, 1))        # noqa: E731
         strips = foot(g.grip / 2 + 1.5, g.corner - 0.5)                 # the guard's foot on both sides of the roller, and a slope down to there that begins behind the hollow: a ledge would catch a card's foot
         hopper.append(foot(g.corner, hy + 1))
-        lifter = (f'<body name="lifter"><joint name="lifter" type="hinge" axis="0 -1 0" pos="{g.pivot[0]*MM} 0 {g.pivot[1]*MM}" limited="true" solreflimit="{4*self.timestep} 1" range="{-g.behind/(g.pivot[1]-g.axle)} {g.lift/(g.pivot[1]-g.axle)}" damping="0.0002"/>'
+        lifter = (f'<body name="lifter"><joint name="lifter" type="hinge" axis="0 -1 0" pos="{g.pivot[0]*MM} 0 {g.pivot[1]*MM}" limited="true" solreflimit="{4*self.timestep} 1" range="{-g.ledge/(g.pivot[1]-g.axle)} {g.lift/(g.pivot[1]-g.axle)}" damping="0.0002"/>'
                   f'<inertial pos="{-4*MM} 0 {12*MM}" mass="0.012" diaginertia="5e-6 5e-6 5e-6"/>{strips}</body>')
         hopper += [box(-1.7, 0, -hy - 1, hy + 1, g.high, g.eaves[1], tape), box(-1.7, g.eaves[0], -hy - 1, hy + 1, g.eaves[1], top + 20, tape), box(-g.hollow - 1.7, -g.hollow, -hy - 1, hy + 1, g.axle + g.roller + 1, g.high - 8, tape),
                    plate((-0.85, g.high + 0.3), (-g.hollow - 0.85, g.high - 8.3), hy + 1, 1.7, tape)]
@@ -401,7 +403,7 @@ class WheelRig:
         u = path * g.slots - ahead
         wheel = np.radians(base) + path * TAU
         spin = u * TAU
-        lifter = (self.lifted(u, gets) * (g.lift + g.behind) - g.behind + self.bends) / (g.pivot[1] - g.axle)    # radians: at the height of the roller it is `lift`
+        lifter = np.maximum(self.lifted(u, gets) * (g.lift + g.behind) - g.behind + self.bends, -g.ledge) / (g.pivot[1] - g.axle)       # radians: at the height of the roller it is `lift`
         most = path.max()
         turn = int(np.argmax(path >= most - 1e-9))
         shut = np.radians(self.shuts(np.degrees(wheel)))
@@ -415,6 +417,8 @@ class WheelRig:
         rq, _ = joint("rock")
         self.top = []                                                   # slots gone by, mm: where the plate is, 47 mm above the floor, where the strips are.  It lifts the latch
         chunk, last, record, out, unstable, landed = max(1, round(0.001 / dt)), 0.0, [], {}, False, None
+        if self.only:                                                   # until 1.5 slots after the last of them was due
+            path = path[:int(np.argmax(path * g.slots - ahead > self.due[self.only - 1] + 1.5))]
         stop = self.WAIT + len(path) * dt
         end = stop + (0.7 if self.upto == "deck" else 0.2)
         back = min(x + 25.0, max(g.bay, x + 14.0))                      # there the plate waits while the deck is dropped in.  A thin one would lie down on the way to the far end
@@ -516,6 +520,33 @@ class Poured:
     @property
     def astray(self):
         return [k for k, (s, p) in enumerate(zip(self.slot, self.plan)) if s is not None and s != p]
+
+
+def room(rig: WheelRig, run: Poured) -> list:
+    """(mm to the fin in front when the card's foot enters the wheel, mm to the fin behind when its tail leaves the gate) for each card that was dealt.  Behind it there has to be
+    room for the pile that is in the slot already.  Needs `watch_every=0.001`."""
+    g, W, out = rig.g, rig.rig().d.card_z, []
+    wheel = np.degrees([f[1] for f in run.record])
+    polar = lambda p: (np.hypot(*p.T), np.degrees(np.arctan2(p[:, 1], p[:, 0])))             # noqa: E731
+    for k in range(run.already, run.n):
+        if len(run.record[0]) > 8:                                      # the middles of its strips
+            line_ = np.array([f[8][k] for f in run.record])
+        else:
+            x, _, z, a, b, c, d = np.array([f[7][k] for f in run.record]).T
+            up = np.stack([2 * (b * d + a * c), 1 - 2 * (b * b + c * c)], 1)
+            line_ = np.stack([np.stack([x, z], 1) + up * W * h for h in (-0.4, -0.2, 0.0, 0.2, 0.4)], 1)
+        line_ = line_[:, np.argsort(np.hypot(*line_[0].T))]
+        (foot, foot_at), (tail, _) = polar(1.5 * line_[:, 0] - 0.5 * line_[:, 1]), polar(1.5 * line_[:, -1] - 0.5 * line_[:, -2])
+        if not (foot < g.rim).any() or not (tail < g.floor + g.nip).any():
+            out.append((None, None))
+            continue
+        i, j = int(np.argmax(foot < g.rim)), int(np.argmax(tail < g.floor + g.nip))
+        far, at = polar(line_[j])
+        near = np.argsort(far)
+        ahead = (wheel[i] + (run.plan[k] + 1) * g.step - foot_at[i] + 180) % 360 - 180
+        behind = (np.interp(90, far[near], at[near]) - wheel[j] - run.plan[k] * g.step + 180) % 360 - 180
+        out.append((math.radians(ahead) * g.rim - g.fin / 2, math.radians(behind) * 90 - g.fin / 2))
+    return out
 
 
 def line(r) -> str:

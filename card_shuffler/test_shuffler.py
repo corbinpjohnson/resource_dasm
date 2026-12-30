@@ -24,6 +24,7 @@ Read top to bottom, these follow a deck through the machine:
    19. the same starting order again and again: does the car always make the same shuffle?
    20. the car, version 4: a marble decides where it turns round, so the machine makes the chance itself
    21. the car, version 5: for bigger decks and double sleeves, softer to the cards, quicker to print; and against a crank machine
+   22. the wheel, version 6: the feeder stands still and the slots go round; loose pins make the chance
 
 Run with:  pytest test_shuffler.py                   (about an hour on 4 cores)
            pytest test_shuffler.py -k "Mixes or OnPaper or SameStart or CarsParts or DealersDrive or TheSlide or RingsMotion"
@@ -3338,3 +3339,372 @@ class TestAFullDeckInTheFifthCar:
             drive = CarRig2.drive
         flat = lambda cover: Full(n=100, ready=True, seed=1, cover=cover).run().final[3]
         assert flat(0.22) > 45 > 25 > flat(CarRig5.cover)
+
+
+# ------------------------------------------------------- 22. the wheel, version 6
+import pindrum                                                              # noqa: E402
+from wheel import TAU, Crank, Wheel, WheelRig, room                               # noqa: E402
+
+BENT = dict(strips=5, curl=2.0)                                             # cards of five strips on springs, with 2 mm of bow
+MIXED = dict(strips=5, curl=1.0, curl_mixed=True)                           # some one way, some the other
+SLOTS = dict(upto="slots")                                                  # only until the cards are in the wheel
+HIGH = dict(n=72, already=66, spare=6, pins=[j % 2 == 1 for j in range(144)] + [False] * 6)     # every second slot holds 11 cards, and each of those gets one more
+
+
+class TestTheWheelOnPaper:
+    """Turn the crank: the slots go by under the feeder, one card at a time falls in.  Turn it back: a flap opens below and they fall into the tray."""
+    G = Wheel()
+
+    # one card at a time
+    @pytest.mark.parametrize("sleeve, gate", [(0.58, Wheel().gate), (0.63, Wheel().gate), (0.8, 1.14)], ids=["normal", "thick", "double"])
+    def test_one_card_goes_through_the_gate_and_two_do_not(self, sleeve, gate):
+        assert sleeve < gate < 2 * sleeve
+
+    # no card can leave its slot
+    def test_the_fins_reach_past_the_cards_edges(self):
+        """The cards ride on rails that stand still, and the teeth of the fins turn beyond them: no card gets under a fin."""
+        g = self.G
+        assert g.rim - g.tip - g.rail > 3
+
+    def test_no_slot_gets_more_cards_than_it_holds(self):
+        """120 cards.  A slot is narrowest at the hub."""
+        room, runs = TAU * self.G.hub / self.G.slots - self.G.fin, pindrum.recorded()
+        most = 0
+        for seed in range(100):
+            rng = random.Random(seed)
+            no, piles, s, left = pindrum.says_no(rng.choice(runs), rng), [0] * 12, 0, 120
+            while left:
+                piles[s % 12] += not no(s)
+                left -= not no(s)
+                s += 1
+            most = max(most, *piles)
+        assert most * 0.63 < room
+
+    # the flap
+    @staticmethod
+    def flap(**how):
+        rig = WheelRig(n=20, seed=1, **how)
+        path = rig.turned(rig.plan(random.Random(1))[1])
+        return path, rig.shuts(path * 360 + 11)
+
+    def test_the_flap_is_shut_before_the_first_card_comes_to_the_bottom(self):
+        """The first one falls in at 70 degrees at the earliest when the wheel begins to turn, and the flap begins at 182."""
+        path, flap = self.flap()
+        assert path[np.argmax(flap == 0)] * 360 < 182 - 70
+
+    def test_it_stays_shut_as_long_as_one_turns_forward(self):
+        path, flap = self.flap()
+        shut = int(np.argmax(flap == 0))
+        assert (flap[shut:int(np.argmax(path))] == 0).all()
+
+    def test_turned_back_it_opens_and_falls_a_little_towards_shut_from_fin_to_fin(self):
+        path, flap = self.flap()
+        pouring = flap[int(np.argmax(path)) + 9000:]
+        assert pouring.min() == pytest.approx(-self.G.opens) and pouring.max() < -30
+
+    # the gate
+    def test_the_gate_opens_only_for_a_slot_that_gets_a_card(self):
+        u = np.arange(0, 3, 0.01)
+        out = WheelRig().lifted(u, [False, True, False, False])                 # 1: the strips stand out, the gate is shut.  0: they are back
+        assert out[(u > 0.6) & (u < 1.6)].max() == 0 and out[u < 0.4].min() == 1 == out[u > 1.78].min()
+
+    def test_between_two_cards_in_a_row_the_strips_stay_back(self):
+        u = np.arange(0.6, 2.6, 0.01)
+        assert WheelRig().lifted(u, [False, True, True, False, False]).max() == 0
+
+
+@pytest.fixture(scope="module")
+def two():
+    """The pins that came up when the same hand turned the drum twice.  Only the pins lay in another order."""
+    path = pindrum.turned(4, seed=1)
+    return [[pin for _, _, pin in pindrum.run(path, seed)[0]] for seed in (1, 2)]
+
+
+class TestThePinsMakeTheChance:
+    """A drum with 12 notches and 20 loose pins turns with the wheel, like a tombola.  14 pins are full and open the gate, 6 have a waist and do not."""
+
+    # in the physics engine
+    def test_every_notch_comes_up_with_a_pin(self, two):
+        assert all(sum(pin < 0 for pin in pins[4:]) <= 2 for pins in two)
+
+    def test_the_same_hand_does_not_get_the_same_pins_again(self, two):
+        a, b = two
+        assert sum(x == y for x, y in zip(a[4:], b[4:])) < 0.3 * len(a)
+
+    def test_after_turning_back_the_gate_is_shut(self):
+        """No pin is at the lever then.  So the next deck can be dropped in, and nothing falls through."""
+        for seed in range(3):
+            path = pindrum.turned(2 + seed / 3, seed, back=1.6)
+            x, z = pindrum.run(path, seed, watch_every=0.02)[1][-1].T
+            assert pindrum.at_lever(x, z, reach=15.0) == -1
+
+    # the runs that were kept
+    def test_seldom_a_notch_stays_empty_and_that_only_means_no_card(self):
+        runs = pindrum.recorded()
+        assert max(sum(p < 0 for p in run) / len(run) for run in runs) < 0.02
+        assert pindrum.says_no([-1] * 300, random.Random(0))(5)
+
+    def test_every_pin_comes_up_about_as_often_as_the_others(self):
+        often = [sum(run.count(p) for run in pindrum.recorded()) for p in range(20)]
+        assert max(often) < 1.5 * min(often)
+
+
+@pytest.fixture(scope="module")
+def ours():
+    return {p: pindrum.measures([pindrum.wheeled(p, seed) for seed in range(300)]) for p in (1, 2)}
+
+
+@pytest.fixture(scope="module")
+def riffled():
+    return {p: pindrum.measures([rival.cranked(p, seed) for seed in range(300)]) for p in (3, 5)}
+
+
+class TestHowWellTheWheelMixes:
+    """Three measures: neighbours that two shuffles of the same deck have in common, old neighbours that are still together, how often the next card can be guessed."""
+
+    def test_one_turn_through_it_is_better_than_three_through_a_riffle_machine(self, ours, riffled):
+        assert all(a < b for a, b in zip(ours[1], riffled[3]))
+
+    def test_two_are_better_than_five(self, ours, riffled):
+        assert all(a < b for a, b in zip(ours[2], riffled[5]))
+
+    def test_after_two_two_shuffles_have_hardly_more_in_common_than_by_chance(self, ours):
+        assert ours[2][0] < 3.5                                              # by chance 2.0
+
+    def test_after_one_the_order_is_not_yet_chance(self, ours):
+        assert ours[1][0] > 3 * 2.0
+
+
+@pytest.fixture(scope="module")
+def wheel_solids():
+    from wheel_film import solids
+    return solids()
+
+
+@pytest.fixture(scope="module")
+def wheel_pieces():
+    import wheel_print
+    return wheel_print.pieces()
+
+
+class TestTheWheelsParts:
+    """Read together with wheel_print.py.  The physics does not see it when two parts of the machine are in the same place; this does."""
+    G = Wheel()
+
+    # each piece
+    def test_every_piece_fits_the_bed_of_a_common_printer(self, wheel_pieces):
+        assert {name: round(p.room) for name, p in wheel_pieces.items() if p.room > 255} == {}
+
+    def test_every_piece_is_in_one_piece(self, wheel_pieces):
+        assert [name for name, p in wheel_pieces.items() if len(p.solid.solids().vals()) != 1] == []
+
+    def test_every_screw_has_something_to_hold_on_to(self, wheel_pieces):
+        """At least 2.5 mm of material around it, in each piece that it joins."""
+        import wheel_print as W
+        found = {name: p.solid for name, p in wheel_pieces.items()}
+        found["crossbar"] = found["crossbar"].union(W.crossbar(self.G, 1))
+        loose = [(what, part) for s in W.screws(self.G) for what, (part, mm) in itertools.product(s[:1], W.held(found, s).items()) if mm < 2.3]
+        assert loose == []
+
+    # put together
+    @pytest.mark.parametrize("now", [dict(pin=True), dict(wheel=11, pin=True, plate=3), dict(wheel=19, pin=True, plate=3), dict(wheel=28.1, pin=True, plate=3), dict(plate=1.45), dict(plate=98.0, drop=3.0), dict(shutter=30, wheel=14, plate=3, pin=True),
+                                     dict(shutter=59.8, wheel=5, pin=True), dict(rolled=88, pin=True), dict(back=2, pin=True)],
+                             ids=["at rest", "dealing", "dealing, later", "and later", "no card may go", "plate drawn back", "flap half open", "flap open", "tray rolled away", "lip pushed back"])
+    def test_no_part_runs_into_another(self, wheel_solids, now):
+        import wheel_print as W
+        found = W.moved(wheel_solids, self.G, **now)
+        meant = ("drive_gear", "latch"), ("lever", "pin_full")                                    # the latch clicks over the teeth, and the lever bends: see below
+        assert [c for c in W.clashes(found) if c[:2] not in meant] == []
+
+    # the drive
+    def test_the_roller_turns_once_for_every_slot(self):
+        import wheel_print as W
+        assert W.WHEEL_TEETH == self.G.slots * W.PINION_TEETH
+
+    # pin, lever, strips
+    def test_a_full_pin_moves_the_strips_as_the_physics_model_has_it(self):
+        """They stand 1.4 mm out, and go behind the guard for one slot: further than they have to, because the lever will bend."""
+        import wheel_print as W
+        g = self.G
+        out = lambda u, pins: W.chain(g, (u - W.slots_by(g)) * g.step, pins)[2]                  # noqa: E731
+        us = np.arange(0, 12, 0.1)
+        there = np.array([out(u, (0,)) for u in us])
+        back = us[there < 0]
+        assert there.max() == pytest.approx(g.lift, abs=0.05) and there.min() == pytest.approx(-g.behind, abs=0.05)
+        assert back.max() - back.min() == pytest.approx(1.0, abs=0.25)
+        assert all(out(u, ()) == pytest.approx(g.lift, abs=0.05) for u in (0, 0.5, 1))           # no pin: the gate stays shut
+
+    def test_the_lever_bends_as_much_as_the_physics_model_has_it(self):
+        """A strong spring draws the strips out, and the lever that holds them back is plastic: a beam, wide enough but for its neck beside the pinion."""
+        import wheel_print as W
+        rig = WheelRig()
+        assert W.gives(self.G, rig.brace) == pytest.approx(rig.bends, abs=0.1)
+        assert self.G.behind > rig.bends + 0.1                                                    # and it still draws the strips all the way back to their ledge
+
+    def test_a_ledge_stops_the_strips_in_line_with_the_guard(self, wheel_solids):
+        """0.1 mm further back they run into it."""
+        import wheel_print as W
+        x, z = W.places(self.G)["strips"]
+
+        def deep(mm):
+            strips = wheel_solids["strips"].rotate((x, 0, z), (x, 1, z), math.degrees(mm / (self.G.pivot[1] - self.G.axle)))
+            return sum(v.Volume() for end in ("near", "far") for v in wheel_solids[f"cheek_{end}"].intersect(strips).vals())
+        assert deep(-0.5) == deep(0.0) == pytest.approx(0, abs=0.01)
+        assert deep(0.12) > 0.5
+
+    def test_the_lever_does_not_touch_a_slim_pin(self):
+        import wheel_print as W
+        back, out = W._ends(self.G)
+        assert math.radians(out - back) * math.dist(W._lever_line(self.G)[0], W._lever_line(self.G)[2]) < (W.PIN - W.WAIST) / 2 - 0.2
+
+    # what draws the plate
+    def test_the_rubber_bands_pull_where_the_physics_model_has_them(self):
+        import wheel_print as W
+        assert W.GRIP == self.G.rocks
+
+    def test_they_are_so_long_that_they_pull_almost_evenly(self):
+        """From the front to the back they get longer by less than half."""
+        import wheel_print as W
+        (x, z), (end, _) = W.PULL, W._tabs(self.G)[2]
+        long = lambda plate: math.dist((x, z), (9 + plate, W.GRIP)) + math.pi * 3.2 + end - x      # noqa: E731
+        assert long(self.G.bay + 2) < 1.5 * long(0)
+
+    def test_the_guides_have_no_more_play_than_bent_cards_allow(self):
+        import wheel_print as W
+        assert 2 * 0.2 / W.LONG <= self.G.tilts
+
+    # the latch
+    @staticmethod
+    def bites(pieces, plate: float) -> float:
+        """How deep the latch can get into the teeth of the drive gear: mm3 in the same place, at the worst angle of the gear."""
+        import wheel_print as W
+        g, found = Wheel(), {name: pieces[name].solid for name in ("latch", "drive_gear")}
+        return max(sum(c[2] for c in W.clashes(W.moved(found, g, wheel=k * 0.0732, plate=plate), least=0.02)) for k in range(0, 10, 2))
+
+    def test_the_latch_lets_go_when_the_hopper_is_empty(self, wheel_pieces):
+        """Even when the strips are out and hold the plate off: it is 0.36 mm from its end then."""
+        assert self.bites(wheel_pieces, 0.0) == self.bites(wheel_pieces, 0.36) == 0
+
+    def test_and_holds_while_there_are_two_cards_or_more(self, wheel_pieces):
+        assert 0 < self.bites(wheel_pieces, 2 * 0.58) < self.bites(wheel_pieces, 3 * 0.58)
+
+    def test_turned_back_the_gear_pushes_it_deeper_in_and_forward_out(self):
+        import wheel_print as W
+        g, a = self.G, math.radians(W.BITES)
+        r = W.ROLLER_TEETH / 2
+        at_ = np.array([g.poke - g.roller + r * math.cos(a), g.axle + r * math.sin(a)]) - W.LATCH
+        away, along, slope = np.array([math.cos(a), math.sin(a)]), np.array([-math.sin(a), math.cos(a)]), math.radians(20)
+
+        def turns(way):
+            """More than 0: away from the gear."""
+            x, z = way * math.cos(slope) * along + math.sin(slope) * away
+            return at_[0] * z - at_[1] * x
+        assert turns(1) < 0 < turns(-1)
+
+
+class TestTheWheelInThePhysicsEngine:
+    run = staticmethod(lambda **how: WheelRig(**{"n": 12, "seed": 1, **how}).run())
+
+    # dealing
+    @pytest.mark.parametrize("sleeves", [dict(), dict(card_t=0.5), dict(card_t=0.63), dict(mu=0.35), dict(mu=0.15), dict(rubber=0.6)], ids=["normal", "thin", "thick", "grippy", "slippery", "worn roller"])
+    def test_every_card_goes_singly_into_the_slot_it_should(self, sleeves):
+        for seed in (1, 2, 3):
+            deck = self.run(feeder=sleeves, seed=seed, **SLOTS)
+            assert deck.slot == deck.plan and deck.singly
+
+    @pytest.mark.parametrize("cards", [BENT, {**BENT, "curl": -2.0}, MIXED], ids=["bowed 2 mm", "bowed 2 mm the other way", "mixed"])
+    def test_bent_cards_too(self, cards):
+        """The weak spot of version 5: it lost one in twenty at 1 mm."""
+        for seed in (1, 2, 3):
+            deck = self.run(feeder=cards, seed=seed, **SLOTS)
+            assert deck.slot == deck.plan and deck.singly
+
+    @pytest.mark.parametrize("cards", [dict(), BENT], ids=["straight", "bowed 2 mm"])
+    def test_every_card_has_room_in_front_of_it_and_behind_it(self, cards):
+        """The wheel does not wait while a card falls in.  Its foot must clear the fin in front, and its tail must be out of the gate before the pile in the slot comes by."""
+        rig = WheelRig(n=24, seed=1, spare=4, feeder=cards, watch_every=0.001, **SLOTS)
+        front, behind = zip(*room(rig, rig.run()))
+        assert min(front) > 10
+        assert min(behind) > 11 * 0.58                                                            # 11 cards
+
+    def test_a_slot_that_holds_eleven_cards_takes_one_more(self):
+        assert all(WheelRig(seed=s, **HIGH, **SLOTS).run().missed == [] for s in (1, 2))
+
+    def test_double_sleeves_with_a_wider_gate(self):
+        assert all(self.run(feeder=dict(card_t=0.8), g=Wheel(gate=1.14), seed=s, **SLOTS).missed == [] for s in (1, 2, 3))
+
+    @pytest.mark.parametrize("bends", [0.4, 1.0])
+    def test_the_lever_may_bend_more_or_less_than_reckoned(self, bends):
+        """There is a ledge behind the strips, and it is drawn to pull them further."""
+        assert all(self.run(bends=bends, feeder=BENT, seed=s, **SLOTS).missed == [] for s in (1, 2))
+
+    # pouring
+    def test_the_cards_fall_out_slot_by_slot_as_one_deck(self):
+        deck = self.run(n=20, seed=3)
+        assert deck.tray["tray"] == deck.tray["neat"] == 20
+        slots = [deck.plan[k] for k in deck.tray["order"]]
+        assert sum(a != b for a, b in zip(slots, slots[1:])) == len(set(slots)) - 1         # each slot's cards stay together
+
+    @pytest.mark.parametrize("stopped", [0.0, 0.25, 0.5, 0.75])
+    def test_wherever_the_wheel_stood_when_it_turned_back(self, stopped):
+        deck = self.run(n=16, already=14, ahead=1 + stopped)
+        assert deck.tray["out"] == []
+
+    # the hand
+    def test_a_fast_hand(self):
+        assert all(self.run(hand=Crank(deal=2.2), seed=s).tray["tray"] == 12 for s in (1, 2, 3))
+
+    def test_a_wild_hand_that_stops_and_wants_to_go_back_again_and_again(self):
+        """The latch does not let it."""
+        wild = Crank(deal=2.0, halts=((4.45, 60), (5.3, 20), (7.5, 90), (8.7, 35), (10.4, 45), (12.1, 10), (13.6, 120)))
+        for seed in (1, 2, 3, 4):
+            deck = self.run(hand=wild, seed=seed)
+            assert deck.missed == [] and deck.tray["tray"] == 12
+
+    def test_a_hasty_hand_that_turns_back_as_soon_as_the_latch_lets_go(self):
+        assert all(self.run(n=9, spare=2, seed=s).tray["tray"] == 9 for s in range(1, 7))
+
+
+class TestWhatTheWheelTaught:
+    """Mistakes that the physics engine found, made again on purpose."""
+    lost = staticmethod(lambda seeds, **how: sum(len(WheelRig(**{"n": 12, "seed": s, **SLOTS, **how}).run().missed) for s in seeds))
+
+    def test_drawn_near_its_top_the_plate_leaves_the_decks_foot_off_the_roller(self):
+        """So it was drawn at first: the rubber bands were hooked to the upper guides."""
+        assert self.lost((1, 2), g=Wheel(rocks=61.0)) > 6
+
+    def test_a_guard_that_the_strips_do_not_quite_come_back_to_is_too_narrow(self):
+        """The lever bends.  0.5 mm in front of the guard is too much.  So they are drawn to go behind it."""
+        assert self.lost((1, 2, 3), g=Wheel(behind=0.25)) > 0 == self.lost((1, 2, 3))
+
+    def test_strips_that_go_behind_the_guard_let_the_next_card_through(self):
+        """0.2 mm are enough: a bent card moves back with them, and beside it there is room for the foot of the one behind."""
+        assert self.lost((4,), n=24, g=Wheel(behind=0.95), feeder=BENT) > 0 == self.lost((4,), n=24, feeder=BENT)
+
+    def test_when_the_wheel_comes_too_late_the_pile_in_the_slot_throws_the_card_across(self):
+        """The gate still holds its tail when the pile pushes there, and so its foot swings over to the other fin.  It happened to the very last card, in the first run for the film."""
+        lost = lambda **how: sum(len(WheelRig(seed=s, **HIGH, **SLOTS, **how).run().missed) for s in (1, 2))                     # noqa: E731
+        assert lost(g=Wheel(aim=-10.0)) > 0 == lost()
+
+    def test_when_the_comb_comes_too_late_a_bent_card_jumps_up_before_it(self):
+        late = Wheel(aim=-13.0, calm_by=(8.0, 16.0, 24.0))
+        assert self.lost((2, 8), n=24, g=late, feeder=BENT) > 0 == self.lost((2, 8), n=24, feeder=BENT)
+
+    def test_without_the_latch_turning_back_jams_it(self):
+        """A fin clamps the card that is on its way in, and the roller goes out of step."""
+        hand = Crank(deal=2.0, halts=((4.45, 60), (7.5, 90), (10.4, 45)))
+        assert self.lost((1, 2, 5), hand=hand, latched=360.0) > 0 == self.lost((1, 2, 5), hand=hand)
+
+    def test_with_too_much_play_in_the_guides_bent_cards_are_missed(self):
+        assert self.lost((2,), g=Wheel(tilts=0.03), feeder=BENT) > 0 == self.lost((2,), feeder=BENT)
+
+
+class TestAFullDeckInTheWheel:
+    """Some minutes each."""
+
+    @pytest.mark.parametrize("how", [dict(n=120, seed=3), dict(n=60, seed=8, feeder=BENT)], ids=["120 cards", "60 bent cards"])
+    def test_it_comes_out_as_one_deck(self, how):
+        deck = WheelRig(**how).run()
+        assert deck.slot == deck.plan and deck.singly
+        assert deck.tray["tray"] == deck.tray["neat"] == how["n"]
+        assert deck.time < 16
