@@ -17,6 +17,9 @@ not a print.
 ![section](section.png)
 ![assembly](assembly.png)
 
+**The newest and best machine here is another one: [version 6, the wheel](#the-wheel-version-6-drop-it-in-turn-turn-back-take-it).** Drop the deck in, turn a crank, take the deck.
+The rest of this file tells how it got there.
+
 ## How it works
 
 1. **Hopper.** The deck goes in short edge down. It can be lowered by its
@@ -563,6 +566,102 @@ What the simulation taught:
 
     python ring.py 100 0 run.npz                    # one full deck, about two minutes
     pytest test_shuffler.py -k "TestTheRing"        # twenty seconds
+
+## The wheel, version 6: drop it in, turn, turn back, take it
+
+[Film: wheel.mp4](wheel.mp4) (79 seconds: a walk round the machine, the names of its parts, then one shuffle)
+
+![wheel](wheel.png)
+
+The goal was to beat the best known printable shuffler for sleeved cards, the [hand-cranked riffle machine](https://makerworld.com/en/models/497170-card-shuffler) by Josh-3D, in as many ways as possible.
+**It is better at the shuffling itself, and at everything the hands have to do. It is not smaller, it prints no faster, and nobody has built it.**
+
+1. **Drop the whole deck** into the hopper on top. Nothing can fall through: the gate is closed.
+2. **Turn the crank forward**, about two turns a second, until the last card is gone. A wheel with 12 slots goes by under the hopper, and the feeder drops single cards into it, never two at a time.
+3. **Turn it back.** A flap opens under the wheel, and slot by slot the cards slide into a tray, which rolls away under the growing deck.
+4. **Take the deck.** For a full shuffle, do it twice.
+
+**The machine makes the chance, not your hand.** In the hub of the wheel lie 20 loose pins, 14 thick and 6 thin, which tumble like bingo balls. Behind each slot one pin falls into a notch. A thick one pushes a lever, and that slot gets a card. A thin one
+does not, and the slot stays empty that time round.
+
+| | Crank machine (as its users and its page tell) | Version 6 (simulated) | Better |
+|---|---|---|---|
+| What you do | split the deck in two, crank, gather, again | drop the deck in, crank, crank back, take it, again | **ours** |
+| Two shuffles of the same deck have in common, of 99 pairs (chance: 2) | 48 after one pass, 23 after two, 4 after five | **9 after one, 2.8 after two** | **ours** |
+| Old neighbours that are still neighbours (chance: 2) | 68 after one pass, 47 after two, 16 after five | **none after one, 9 after two, 3 after three** | **ours** |
+| Time for one pass of 100 cards | not stated | 11 s of cranking, 13 to 14 s from the drop to the finished deck | open |
+| Single-sleeved cards | about 120, at most 140 | **140** | even or ours |
+| Double-sleeved cards | not with this model: somebody else drew [another one](https://www.printables.com/model/1106745-card-shuffler-for-double-sleeved-magic-the-gatheri) for them | **100**, with the gate set wider (`gate=1.14`) | **ours** |
+| Bent cards | not stated | 2 mm of bow: none lost. Bent both ways, mixed: about one in 800 cards gets stuck | open |
+| Bought parts | 9 to 12 ball bearings, 36 screws, O-rings | no ball bearings, but 61 screws, a steel rod, silicone tube, foam, springs, rubber bands | even |
+| Printing | 21.7 to 23.3 h | 22.6 h with layers of 0.28 mm, 946 g. **With layers of 0.2 mm, like his, 28.8 h.** By a slicer, 2 walls, speeds like those of a Bambu printer | **his** |
+| Size | about 24 x 13 x 16.5 cm (one [seller](https://www.etsy.com/nz/listing/1744171190/hand-crank-card-shuffler-steampunk-style)) | **33 x 17 x 41 cm** | **his** |
+| Built and used | **hundreds of times, 4.9 stars** | **never** | **his** |
+
+The rows about mixing come from the same count for both (`python pindrum.py`, 400 shuffles; the riffle throws one to five cards at a time). If the riffle always throws one to three, it needs about 4 passes, not 5 to 7. Ours needs 2, or 3 for the last bit.
+
+### Results
+
+MuJoCo, final geometry. A deck is "clean" when each card went singly into its slot and all of them lay in one tidy deck in the tray.
+
+| Full deck | Clean | Time, from the first turn of the crank |
+|---|---|---|
+| 100 cards | 2 of 2 | 13.0, 13.7 s |
+| 120 cards | 1 of 1 | 14.8 s |
+| 140 cards | 1 of 1 | 16.5 s |
+| 100 cards, double-sleeved | 1 of 1 | 13.2 s |
+| 100 cards, a hand that stops eight times and turns back | 1 of 1 | 11.4 s |
+| 100 cards, bowed 2 mm forward | 1 of 1 | 13.2 s |
+
+Small decks, to find the rare faults (24 cards, 32 decks each, 768 cards; how many went wrong):
+
+| Normal | Frantic hand, 2.4 turns/s | Grippy sleeves | Worn roller | Thin, 0.5 mm | Thick, 0.63 mm | Double, 0.8 mm | Bowed 2 mm forward | Bowed 2 mm back | Bent 1 mm, both ways mixed (decks of 12) |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **1** |
+
+And a slot that already holds 12 cards still takes one more: 48 of 48. Pouring out: none lost of 1920.
+
+### What the simulation taught
+
+Each of these is a test in `TestWhatTheWheelTaught`, which makes the mistake again on purpose.
+
+- **The gate must open and close exactly in line.** Two strips beside the roller hold the deck off it. If they stop 0.3 mm too far forward, the gate is too narrow; 0.2 mm too far back, and next to a bent card the foot of the following one slips in. A printed lever
+  bends by three quarters of a millimetre here, so no lever can place them that well. Now it pulls them against a ledge.
+- **The drawing and the physics did not agree.** The first lever was so thin that it would have bent more than twice as far as the physics had it. It took a calculation of the drawn part to see that. It is wider now, and a test does the sum.
+- **Weak springs let bent cards through in pairs.** That goes for the strips (0.4 Nm instead of 0.25) and for the lip under the gate (20 N instead of 8).
+- **The last card jammed, not the first.** When a slot holds ten cards, the pile pushes against the new one while the gate still has its tail. Its foot swung to the wrong side of the fin. The wheel now comes 2 degrees earlier. The first run for the film found this.
+- **Turning back with cards in the hopper jams it.** So a latch only lets the crank turn forward until the hopper is empty. Decks with eight stops and turns back come out clean.
+- **A harder pull on the deck does not make it safer.** With 7 N instead of 5 there were more late cards, not fewer.
+
+### The parts
+
+40 different pieces, 65 in all, each fits a bed of 256 mm; the largest is 211 x 253 mm. A test puts them together in ten positions and looks whether two of them are in the same place, and another whether every screw has enough to hold on to.
+
+**To buy:** 61 screws M3; a steel rod of 5 mm; silicone tube 5 x 12 mm; for the roller 3 mm of foam rubber (EPDM) with a rubber skin; 5 mm of slow foam for the hub, where the cards land; a strip of cork for the plate; a strip of rubber, 1 mm, for the lip;
+4 small springs of 5 N for the lip and 3 of 10 N for the fork; 2 long thin rubber bands for the plate (one on each side, together 5 N at the front and 8 N at the back); a rubber band for the strips' arm (15 N); elastic cord for the tray.
+
+**Putting it together:**
+
+1. Lay the far wall flat. Lower the wheel and the feeder on to it together. The dot on the pinion must stand beside one of the dots on the crank wheel: that is what keeps the roller in step with the slots.
+2. The shutter with its clip, the near disc, the near wall.
+3. The lever, then the arm of the strips over it, and its rubber band.
+4. The arms of the plate, spools, posts, and the two long bands.
+5. The latch on the far side. Turn its set screw until the crank just turns back when the hopper is empty.
+6. Put the 20 pins into the hub; the crank wheel is the lid.
+7. The stand, the apron, the tray and its cord.
+
+### What to know
+
+- **It is a design that can be printed, not one that has been.** Friction, foam and rubber are guesses from data sheets and from the range that was tried. Real rubber bands vary by more than the numbers above suggest.
+- **Bent both ways is the weak spot that is left.** The roller slips for a moment when the second card is pinched together with the first. A card that comes a quarter of a slot too late hits a fin.
+- Double-sleeved cards need another gate: print the floor and the lip from `pieces(Wheel(gate=1.14))`. One machine does not do both.
+- The slots have no soft bottom but the foam in the hub. Leave that out, and the cards bounce.
+
+      python wheel.py "n=100, seed=1"                      # one whole deck, some minutes
+      python wheel_print.py stl                            # its pieces, lying as they are printed
+      python pindrum.py                                    # the table of passes
+      python wheel_film.py --run run.npz && python wheel_film.py THREE_JS run.npz wheel.mp4
+      pytest test_shuffler.py -k "Wheel or Pins"           # its tests, section 22
 
 ## The car, version 5: against the crank machine
 

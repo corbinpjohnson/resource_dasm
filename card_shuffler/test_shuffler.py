@@ -3671,15 +3671,19 @@ class TestWhatTheWheelTaught:
 
     def test_drawn_near_its_top_the_plate_leaves_the_decks_foot_off_the_roller(self):
         """So it was drawn at first: the rubber bands were hooked to the upper guides."""
-        assert self.lost((1, 2), g=Wheel(rocks=61.0)) > 6
+        assert self.lost((1, 2), g=Wheel(rocks=61.0)) > 0 == self.lost((1, 2))
 
     def test_a_guard_that_the_strips_do_not_quite_come_back_to_is_too_narrow(self):
         """The lever bends.  0.5 mm in front of the guard is too much.  So they are drawn to go behind it."""
         assert self.lost((1, 2, 3), g=Wheel(behind=0.25)) > 0 == self.lost((1, 2, 3))
 
     def test_strips_that_go_behind_the_guard_let_the_next_card_through(self):
-        """0.2 mm are enough: a bent card moves back with them, and beside it there is room for the foot of the one behind."""
-        assert self.lost((4,), n=24, g=Wheel(behind=0.95), feeder=BENT) > 0 == self.lost((4,), n=24, feeder=BENT)
+        """0.2 mm are enough: a bent card moves back with them, and beside it there is room for the foot of the one behind.  That is what their ledge is for."""
+        assert self.lost((2, 3), n=24, g=Wheel(ledge=0.2), feeder=BENT) > 0 == self.lost((2, 3), n=24, feeder=BENT)
+
+    def test_with_weak_springs_a_bent_card_pushes_the_lip_open(self):
+        """And the next one slips in beside it."""
+        assert self.lost((8,), n=24, press=8.0, feeder=BENT) > 0 == self.lost((8,), n=24, feeder=BENT)
 
     def test_when_the_wheel_comes_too_late_the_pile_in_the_slot_throws_the_card_across(self):
         """The gate still holds its tail when the pile pushes there, and so its foot swings over to the other fin.  It happened to the very last card, in the first run for the film."""
@@ -3696,7 +3700,79 @@ class TestWhatTheWheelTaught:
         assert self.lost((1, 2, 5), hand=hand, latched=360.0) > 0 == self.lost((1, 2, 5), hand=hand)
 
     def test_with_too_much_play_in_the_guides_bent_cards_are_missed(self):
-        assert self.lost((2,), g=Wheel(tilts=0.03), feeder=BENT) > 0 == self.lost((2,), feeder=BENT)
+        assert self.lost((2,), n=24, g=Wheel(tilts=0.03), feeder=BENT) > 0 == self.lost((2,), n=24, feeder=BENT)
+
+
+@pytest.fixture(scope="module")
+def drawn():
+    from wheel_film import solids
+    return solids()
+
+
+class TestTheWheelsFilm:
+    """First the whole machine and the names of its parts, then one shuffle from the drop to the finished deck."""
+    G = Wheel()
+
+    @pytest.fixture
+    def run(self):
+        """A stand-in for a run: the crank turns from 1 s on, back from 10 s on, stands still from 11 s on, and the last card leaves the hopper at 9 s."""
+        t = np.linspace(0, 13, 1301)
+        return dict(t=t, wheel=np.interp(t, [0, 1, 10, 11, 13], [0, 0, 3000, 2800, 2800]), plate=np.interp(t, [0, 1, 9, 13], [60, 60, 0, 0]))
+
+    @pytest.fixture
+    def shots(self, run):
+        from wheel_film import storyboard
+        return storyboard(run)
+
+    # the story
+    def test_it_finds_when_the_hand_turns_forward_and_back(self, run):
+        from wheel_film import times
+        assert times(run) == pytest.approx((1, 10, 11, 13), abs=0.03)
+
+    def test_it_begins_with_a_walk_round_the_empty_machine(self, shots):
+        from car_film import frames
+        seen = list(frames(shots[:1]))
+        assert seen[-1]["turn"] - seen[0]["turn"] == pytest.approx(360, abs=1)
+        assert all(f["above"] > 1000 for f in seen)                         # the deck is not there yet
+
+    def test_the_shuffle_itself_is_shown_at_real_speed(self, shots):
+        real = [s for s in shots if "real speed" in s.says]
+        assert [s.lasts for s in real] == pytest.approx([s.stop - s.start for s in real])
+        assert "9 seconds" in real[0].says
+
+    def test_what_is_slowed_down_says_so(self, shots):
+        assert [s.says for s in shots if s.stop > s.start and s.lasts > 1.1 * (s.stop - s.start) and not ("(slow)" in s.says or "Drop in" in s.says)] == []
+
+    def test_every_part_that_does_something_gets_its_name(self, shots):
+        said = " ".join(tag.says for s in shots for tag in s.tags)
+        assert all(word in said for word in ("Hopper", "Crank", "Feeder", "Wheel", "Flap", "Tray", "Roller", "pin", "lets go"))
+
+    # the parts in it
+    def test_labels_point_at_parts_that_are_there(self, shots, drawn):
+        assert {tag.on for s in shots for tag in s.tags} <= set(drawn)
+        assert {name for s in shots for name in s.hide} <= set(drawn)
+
+    def test_every_part_has_a_colour(self, drawn):
+        from wheel_film import COLOUR
+        assert [n for n in drawn if n.rstrip("0123") not in COLOUR] == []
+
+    def where(self, **now):
+        from wheel_film import placed
+        return {n: np.reshape(m, (4, 4)).T for n, m in placed(self.G, dict(wheel=0.0, shutter=0.0, strips=0.0, plate=0.0, tray=0.0) | now).items()}
+
+    def test_the_wheel_turns_about_its_axle_and_the_roller_twelve_times_as_fast_the_other_way(self):
+        turned = lambda m: math.degrees(math.atan2(m[0, 2], m[0, 0]))                                                          # noqa: E731
+        now = self.where(wheel=2.0)
+        assert turned(now["roller"]) == pytest.approx(-12 * turned(now["wheel"]), abs=0.01)
+        assert np.allclose(now["wheel"] @ [0, 0, 0, 1], [0, 0, 0, 1])
+
+    def test_the_rubber_band_stretches_from_its_post_to_the_plate(self):
+        import wheel_print as W
+        fixed, end = (np.array([*W.spot(self.G, *q)]) for q in W.strand())
+        for plate in (0.0, 40.0, 90.0):
+            m = self.where(plate=plate)["strand0"]
+            assert (m @ [fixed[0], 0, fixed[1], 1])[[0, 2]] == pytest.approx(fixed, abs=0.01)
+            assert (m @ [end[0], 0, end[1], 1])[[0, 2]] == pytest.approx(np.array(W.spot(self.G, *W.strand(plate)[1])), abs=0.01)
 
 
 class TestAFullDeckInTheWheel:

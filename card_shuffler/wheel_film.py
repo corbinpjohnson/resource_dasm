@@ -2,7 +2,7 @@
 
 The cards are where the physics put them (wheel.py), and the parts are the ones that a printer would make (wheel_print.py).
 
-Usage:  python wheel_film.py THREE_JS run.npz [wheel.mp4]        run.npz is from `python wheel_film.py --run run.npz`
+Usage:  python wheel_film.py THREE_JS run.npz [wheel.mp4 [4]]    4 browsers at once; run.npz is from `python wheel_film.py --run run.npz`
         python wheel_film.py THREE_JS --still wheel.png          the machine alone, from two sides, and cut open
 """
 
@@ -14,6 +14,7 @@ import sys
 from dataclasses import dataclass
 
 import numpy as np
+from PIL import Image
 
 import pindrum
 import wheel_print as W
@@ -99,6 +100,9 @@ def still(three_js: str, out: str, views=None, g: Wheel = Wheel(), open_: tuple 
     still_ = {p["names"][0]: rest.get(p["names"][0], at((0, 0, 0))) for p in parts}
     todo = [{"n": i, "says": "", "fade": 1, "look": look, "span": span, "turn": turn, "tip": tip, "clear": clear, "cards": [], "parts": still_, "tags": []} for i, (turn, tip, span, look) in enumerate(views)]
     shoot(three_js, todo, parts, [], CARD, out, 1, table=table(g), sheet=True, sun=SUN)
+    sheet = Image.open(out).convert("RGB")                                  # it has room for 12 pictures, two in a row, each with a line of words below
+    tall = sheet.height // 6
+    sheet.crop((0, 0, sheet.width, tall * ((len(todo) + 1) // 2) - round(tall * 0.12))).save(out)
 
 
 # ------------------------------------------------------------- one shuffle, with the pins that decided it
@@ -173,9 +177,9 @@ def storyboard(run) -> list:
         View(feeds, feeds + 0.45, 10, "2. Turn the crank: cards fall one at a time (slow)", top, 270, 86, 5, clear=0.08, hide=BEFORE,
              tags=(Tag("Roller", "side_near", (x, 22, z), (220, -40), 1.2), Tag("Green: lets the deck come when a card may go", "strips", (40, 30, 122), (-150, -190), 2.6))),
         View(pins, pins + 0.9, 11, "Loose pins, like bingo balls, choose the slots (slow)", (14, 0, 8), 330, 88, 6, clear=0.12,
-             tags=(Tag("Full pin at the lever: a card", "side_near", (43, 60, -8), (-190, 120), 1.4), Tag("Thin pin: no card", "side_near", (0, 60, -44), (260, 60), 2.8))),
+             tags=(Tag("Red pin at the lever: a card comes", "side_near", (43, 60, -8), (-190, 120), 1.4), Tag("Thin grey pin: no card", "side_near", (0, 60, -44), (260, 60), 2.8))),
         View(begins, turns, turns - begins, f"The whole deck at real speed: {turns - begins:.0f} seconds", whole, 900, 66, 18, clear=0.2),
-        View(last - 0.7, last + 0.2, 7, "From behind: a latch, so it only turns forward", (lx, 0, lz), 230, -80, 8, clear=1.0,
+        View(last - 0.7, last + 0.2, 7, "From behind: a latch, so it only turns forward (slow)", (lx, 0, lz), 230, -80, 8, clear=1.0,
              tags=(Tag("It lets go when the last card is gone", "side_far", (lx, -62, lz), (-230, -150), 1.0),)),
         View(turns, turns + 0.9, 7, "3. Turn back: the flap opens, the cards drop out (slow)", low, 520, 78, 10, clear=0.15),
         View(turns + 0.9, end, end - turns - 0.9, "The tray rolls away under the growing deck (real speed)", low, 560, 72, 14, clear=0.2),
@@ -223,4 +227,5 @@ if __name__ == "__main__":
         shot = dict(np.load(sys.argv[2]))
         if not shot["clean"]:
             sys.exit("this run did not turn one deck into one deck: not a fair film")
-        print(film(sys.argv[1], shot, [*sys.argv[1:], "wheel.mp4"][2]), "pictures")
+        given = dict(zip(("three_js", "run", "out", "workers"), sys.argv[1:]))
+        print(film(given["three_js"], shot, given.get("out", "wheel.mp4"), int(given.get("workers", 4))), "pictures")
