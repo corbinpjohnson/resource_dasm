@@ -27,7 +27,7 @@ CARD = WheelRig().rig().d
 GREEN, BLUE, ORANGE, RED, DARK, VIOLET, TEAL, STEEL, RUBBER = "#3f9b4f", "#4a78b5", "#f0a030", "#c65a45", "#3b4a57", "#8a6fb8", "#2f7d78", "#a9b4bd", "#22282e"
 COLOUR = {"wheel": ORANGE, "disc": ORANGE, "crank_wheel": GREEN, "knob": DARK, "side_far": BLUE, "side_near": BLUE, "shutter": RED, "comb_low": GREEN, "comb_high": GREEN, "stand_far": TEAL, "stand_near": TEAL, "crossbar": TEAL,
           "tray": VIOLET, "apron": VIOLET, "scraper": BLUE, "clip": GREEN, "tray_roller": DARK, "cheek_far": VIOLET, "cheek_near": VIOLET, "floor": VIOLET, "lip": RED, "guard": VIOLET, "strips": GREEN, "strips_arm": GREEN, "lever": RED,
-          "roller": DARK, "pinion": DARK, "drive_gear": DARK, "puller_gear": DARK, "fork": GREEN, "front": VIOLET, "plate": DARK, "roof": DARK, "pin_full": RED, "pin_slim": STEEL,
+          "roller": DARK, "pinion": DARK, "drive_gear": DARK, "puller_gear": DARK, "fork": GREEN, "front": VIOLET, "plate": DARK, "roof": DARK, "plate_arm": DARK, "spool": GREEN, "post": GREEN, "latch": RED, "band": RUBBER, "pin_full": RED, "pin_slim": STEEL,
           "rod": STEEL, "tubes": RUBBER, "tread": RUBBER}
 SUN = (320, 520, 760)               # it shines on the side of the crank
 GLASS = {"side_near", "crank_wheel", "disc", "stand_near", "cheek_near", "knob"}               # what stands between the eye and the cards
@@ -37,7 +37,10 @@ def solids(g: Wheel = Wheel()) -> dict:
     """name -> solid.  The pieces that there are several of appear in all their places."""
     out = {n: p.solid for n, p in W.pieces(g).items() if not n.startswith("pin_")}
     out.update(W.bought(g))
-    del out["tray_roller"], out["crossbar"], out["cord_bar"]
+    for n in ("tray_roller", "crossbar", "cord_bar", "plate_arm", "spool", "post"):
+        del out[n]
+    for i, s in enumerate((1, -1)):
+        out |= {f"plate_arm{i}": W.up(W.plate_arm(g, s), g), f"spool{i}": W.up(W.spool(g, s), g), f"post{i}": W.up(W.spool(g, s, W.IN), g)}
     out.update({f"tray_roller{i}": W.tray_roller(g, u) for i, u in enumerate(W.ROLLS)})
     out.update({f"crossbar{i}": W.crossbar(g, i) for i in range(3)})
     return out
@@ -56,7 +59,7 @@ def placed(g: Wheel, now: dict) -> dict:
     out |= turned(("roller", "tread", "pinion", "drive_gear"), p["roller"], -now["wheel"] * k)
     out |= turned(("puller_gear", "rod", "tubes"), p["puller"], now["wheel"] * k * W.ROLLER_TEETH / W.PULLER_TEETH)
     out |= turned(("shutter", "clip"), (0, 0), now["shutter"]) | turned(("strips", "strips_arm"), p["strips"], now["strips"]) | turned(("lever",), W._lever_line(g)[2], now["strips"] * W._ends(g)[1] / W._out(g))
-    out["plate"] = out["roof"] = at(np.array([x1 - x0, 0, z1 - z0]) * now["plate"])
+    out["plate"] = out["roof"] = out["plate_arm0"] = out["plate_arm1"] = at(np.array([x1 - x0, 0, z1 - z0]) * now["plate"])
     out["tray"] = at(np.array([down[0], 0, down[1]]) * now["tray"])
     return out
 

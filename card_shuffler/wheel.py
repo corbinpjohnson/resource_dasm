@@ -55,8 +55,8 @@ class Wheel:
     high: float = 62.0             # ... and from here to the top, so that a bowed deck may keep its bow
     eaves: tuple = (3.3, 70.0)     # mm: at the top, above the cards' upper edges, the guard comes forward so far.  A deck that is dropped in lands behind that, on the floor, and no foot gets caught on the guard
     hollow: float = 3.0            # between them the guard stands back
-    rocks: float = 15.0            # mm: the rubber band draws the plate at this height, and it can tilt.  So it lies flat against any deck, and most of its force comes to the foot, where the roller is
-    tilts: float = 0.02            # radians, so far
+    rocks: float = 23.0            # mm: the rubber bands draw the plate at this height, and it can tilt.  So it lies flat against any deck, and enough of their force comes to the foot, where the roller is: drawn at 61, the feeder does not work at all
+    tilts: float = 0.02            # radians, so far.  At 0.03 bent cards go wrong: its guides must not have more play than that
     roof: tuple = (6.0, 67.8, 1.5)  # mm: the plate reaches so far forward over the last cards, so high, and its front edge is so much higher.  Whenever the strips push the deck's foot back, those cards would creep up a little
     chute: float = 22.0            # its top is a slope, so high at the back: a card that lands on it slides into the hopper
     slick: float = 0.15            # the tape they are covered with
@@ -412,6 +412,8 @@ class WheelRig:
         pq, pv = joint("plate")
         fq, fv = joint("lifter")
         tq, _ = joint("tray")
+        rq, _ = joint("rock")
+        self.top = []                                                   # slots gone by, mm: where the plate is, 47 mm above the floor, where the strips are.  It lifts the latch
         chunk, last, record, out, unstable, landed = max(1, round(0.001 / dt)), 0.0, [], {}, False, None
         stop = self.WAIT + len(path) * dt
         end = stop + (0.7 if self.upto == "deck" else 0.2)
@@ -447,6 +449,8 @@ class WheelRig:
                 break
             i = int(round((sim.time - self.WAIT) / dt))
             q = places()
+            if i >= 0:
+                self.top.append((float(at_(u, i)), sim.qpos[pq] / MM + (47.0 - g.rocks) * float(sim.qpos[rq]), float(sim.qpos[fq])))
             if self.watch_every and int(sim.time / self.watch_every) != int(last / self.watch_every):
                 record.append((sim.time, float(at_(wheel, i)), float(at_(spin, i)), float(sim.qpos[fq]), float(at_(shut, i)), sim.qpos[pq] / MM, sim.qpos[tq] / MM, q.astype(np.float32),
                                *([sim.xpos[strips][:, :, ::2] / MM] if middle else [])))

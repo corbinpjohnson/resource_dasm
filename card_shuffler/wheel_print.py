@@ -246,9 +246,9 @@ def combs(g: Wheel) -> list:
     return [behind, before]
 
 
-def outline(g: Wheel):
-    """A side wall: round, with a neck for the feeder and two feet."""
-    neck = [spot(g, x, z) for x, z in ((-FRONT, -26), (-FRONT, 6), (-34, 34), (6, 34), (30, 12), (62, 8), (74, -30), (60, -60), (-10, -60))]
+def outline(g: Wheel, s=1):
+    """A side wall: round, with a neck for the feeder and two feet.  The far one is higher where the latch turns."""
+    neck = [spot(g, x, z) for x, z in ((-FRONT, -26), (-FRONT, 6), (-34, 34), *(() if s > 0 else ((-13, 34), (-11, 43.5), (0, 43.5))), (6, 34), (30, 12), (62, 8), (74, -30), (60, -60), (-10, -60))]
     w = rod(103, 0, 4).union(_prism_y(neck, 0, 4))
     for a in (225, 315):
         w = w.union(plank(at(60, a), at(124, a), 13, 0, 4))
@@ -289,8 +289,8 @@ def rails(g: Wheel, s) -> cq.Workplane:
     return w
 
 
-def _wall(g: Wheel):
-    w = outline(g)
+def _wall(g: Wheel, s=1):
+    w = outline(g, s)
     for a in POSTS:
         w = w.union(rod(5.5, 0, 4, *at(AWAY, a)))
     return w
@@ -298,12 +298,12 @@ def _wall(g: Wheel):
 
 def side_far(g: Wheel):
     """One side wall, with the bearing of the wheel, two rails and the posts.  Printed standing on the wall: nothing hangs over."""
-    w = _wall(g).translate((0, -OUT, 0))
+    w = _wall(g, -1).translate((0, -OUT, 0))
     w = w.cut(_open(17, 89.5, -OUT - 1, -IN + 1, (*POSTS, 72, 225, 290)))
     w = w.union(ring(8, 12, -OUT, -FIN + 14)).union(rails(g, -1)).cut(rod(8, -OUT - 1, -IN + 1))                                                       # the wheel turns on this
     for a in POSTS:
         w = w.union(rod(5, -IN - 0.5, IN, *at(AWAY, a))).cut(bite(at(AWAY, a), IN - 14, IN + 1))
-    return _main(_drilled(g, w.cut(_groove(g, -1)), -1))
+    return _main(_drilled(g, w.cut(_groove(g, -1)), -1).cut(bite(spot(g, *LATCH), -OUT - 1, -IN + 1)).cut(bite(spot(g, *PULL), -OUT - 1, -IN + 1)))
 
 
 def _ears(g: Wheel, angles) -> tuple:
@@ -370,7 +370,7 @@ def side_near(g: Wheel):
     w = w.cut(_prism_y(_long(g, 1.4), OUT - 2.5, OUT + 1)).cut(rod(9.0, OUT - 2.5, OUT + 1, *low)).cut(rod(11.6, OUT - 2.5, OUT + 1, *shaft))
     back, out = (_turned(_peg(g), shaft, a) for a in (_back(g) - 1.5, _out(g)))
     w = w.cut(plank(back, out, 2.1, IN - 1, OUT + 1)).cut(rod(2.1, IN - 1, OUT + 1, *back)).cut(rod(2.1, IN - 1, OUT + 1, *out))      # here the strips' arm comes to a stop when they are out
-    w = w.cut(bite(spot(g, *HOOK), IN - 1, OUT + 1))
+    w = w.cut(bite(spot(g, *HOOK), IN - 1, OUT + 1)).cut(bite(spot(g, *PULL), IN - 1, OUT + 1))
     w = w.union(rod(3, IN, OUT, *pivot)).cut(bite(pivot, IN - 1, OUT + 1))  # the lever turns on this; a screw with a washer keeps it there
     w = w.cut(screw(BOSS, IN, -1)).cut(rod(1.6, OUT - 1.7, OUT + 1, *at(39, -35.5)))
     for c in POSTS:
@@ -552,7 +552,12 @@ def long_(g: Wheel) -> float:
     return g.bay + 26
 
 
-GUIDES, STEP = (15.1, 61.0), 3.0   # z, the plate's flat guides run in the walls
+GUIDES, HALF, STEP = (15.1, 61.0), (1.9, 2.9), 3.0      # z, the plate's flat guides run in the walls; half their height; at the back it drops so far
+LONG = 20.0                        # mm, the lower guides.  With 0.2 mm of play above and below they let the plate tilt by 0.02; at 0.03 bent cards go wrong
+REAR = 4.5                         # z, the screw at the back of the floor
+PULL = (-41.0, 14.0)               # the plate's rubber bands go round a spool there.  So they are long, and pull almost as much in front as at the back
+GRIP = 23.0                        # z: and there they draw the plate.  Higher up, and they press the top of the deck instead of its foot: at 61 the feeder does not work at all
+TIED = (OUT + 9.4, OUT + 13.0)     # y, the groove for such a band: outside the gears
 
 
 def cheek(g: Wheel, s):
@@ -563,8 +568,9 @@ def cheek(g: Wheel, s):
     w = _prism_y([(-FRONT, -33), (0, -20), (55, -46), (66, -46), (76, -8), (long, -4), (long, top), (-11.5, top), (-11.5, 36), (-34, 34), (-FRONT, 6)], *y)
     w = up(w, g).cut(rod(g.rim + 2.2, -99, 99)).cut(sector(50, g.rim + 5.3, 360 + g.edge - g.door - g.opens - 1.5, 125, -99, 99))      # the open shutter comes up to there
     slots = None
-    for z in GUIDES:                                                        # at the far end the plate drops by STEP, and stays there
-        one = _box(-0.5, g.bay + 16, -99, 99, z - 2.1, z + 2.1).union(_box(g.bay + 1.8, g.bay + 16, -99, 99, z - 2.1 - STEP, z))
+    for z, h in zip(GUIDES, HALF):                                          # at the far end the plate drops by STEP, and stays there
+        end = g.bay + (LONG if z < 40 else 13) + 2.8
+        one = _box(-0.5, end, -99, 99, z - h - 0.2, z + h + 0.2).union(_box(g.bay + 1.8, end, -99, 99, z - h - 0.2 - STEP, z))
         slots = one if slots is None else slots.union(one)
     windows = _box(24, g.bay - 4, -99, 99, 23, 53)
     w = w.cut(up(slots.union(windows), g))
@@ -573,8 +579,10 @@ def cheek(g: Wheel, s):
         w = w.cut(rod(r, y[0] - 1, y[1] + 1, *p[name]))
     for x, z in _holes(g):
         w = w.cut(rod(PILOT / 2, y[0] - 1, y[1] + 1, *spot(g, x, z)))
-    for i, (x, z) in enumerate(_tabs(g)):                                   # the first screw is a long one that stands out: the plate's rubber band hangs on it
-        w = w.cut(rod(SCREW / 2, s * (CHEEK - 1), s * (IN + 1), *spot(g, x, z)) if i == 0 else screw(spot(g, x, z), s * IN, s))
+    for i, (x, z) in enumerate(_tabs(g)):                                   # the third screw is a long one: it holds the post that the plate's rubber band ends on
+        w = w.cut(rod(SCREW / 2, s * (CHEEK - 1), s * (IN + 1), *spot(g, x, z)) if i == 2 else screw(spot(g, x, z), s * IN, s))
+    for c in (PULL, *(() if s > 0 else (LATCH,))):
+        w = w.cut(bite(spot(g, *c), y[0] - 1, y[1] + 1))
     for a in itertools.chain(*EARS):
         w = w.cut(screw(at(g.rim + 6, a), s * IN, s))
     return w.union(up(_prism_y([(0, g.foot), (0, g.low), (-g.hollow - 1.5, g.low + g.steep), (-g.hollow - 3.0, g.low + g.steep), (-3.6, 9), (-1.7, g.low), (-1.7, g.foot)], *sorted((s * g.corner, s * (CHEEK + 0.5)))), g))
@@ -582,7 +590,7 @@ def cheek(g: Wheel, s):
 
 def _tabs(g: Wheel) -> list:
     """Screws through the cheeks into the pieces between them."""
-    return [(-2.5, 69), (-6.5, 50), (g.bay + 22, 8), (62, -5), (-FRONT + 4.2, -1), (-FRONT + 4.2, -21)]
+    return [(-2.5, 69), (-6.5, 50), (g.bay + 22, REAR), (62, -5), (-FRONT + 4.2, -1), (-FRONT + 4.2, -21)]
 
 
 def _grip(x, z, r=3.6):
@@ -601,7 +609,9 @@ def floor(g: Wheel):
     x0, long, down = g.gate + g.bevel[0], long_(g), -STEP - 0.2
     y, drop = CHEEK - 0.15, g.bay - 1.5
     w = _prism_y([(x0 + 2.4, 0), (drop, 0), (drop + 3.2, down), (long - 8, down), (long - 8, 44), (long, 44), (long, down - 2), (drop + 1.2, down - 2), (drop - 2, -2), (x0 + 2.4, -2)], -y, y)
-    w = w.union(_grip(g.bay + 22, 8).intersect(_box(0, long, -y, y, -9, 90))).union(_grip(62, -5).union(_prism_y([(62, -8.6), (65, -8), (72, -1), (62, -1)], -y, y).cut(rod(2, -99, 99, 62, -5))).intersect(_box(0, 200, -y, y, -20, 0)))
+    w = w.union(_grip(g.bay + 22, REAR).intersect(_box(0, long, -y, y, -9, 90))).union(_grip(62, -5).union(_prism_y([(62, -8.6), (65, -8), (72, -1), (62, -1)], -y, y).cut(rod(2, -99, 99, 62, -5))).intersect(_box(0, 200, -y, y, -20, 0)))
+    for s in (-1, 1):                                                       # the plate's lower guides go in there when it is all the way back
+        w = w.cut(_box(0, g.bay + LONG + 3.2, *sorted((s * (CHEEK - 4.4), s * CHEEK)), GUIDES[0] - 6.8, GUIDES[0] + 5.6))
     for c in TONGUES:
         w = w.cut(_box(-5, 26, c - 5.2, c + 5.2, -5, 1))
         w = w.union(_prism_y([(38, -1), (38, -9), (42, -9), (50, -1)], c - 5, c + 5))                # here a spring stands against it
@@ -710,17 +720,84 @@ def _stud(x, y, z, long, back=1):
 
 
 def plate(g: Wheel, x=0.0):
-    """It presses the deck forward.  Four flat guides run in the slots of the cheeks; at the end of its way it drops by a step and stays, until one lifts it."""
+    """It presses the deck forward.  Four flat guides run in the slots of the cheeks, and the upper ones come out at the sides, for the arms;
+    at the end of its way it drops by a step and stays, until one lifts it."""
     y, top = CHEEK - 0.8, g.roof[1]
     w = _box(0, 3, -y, y, 0.6, top).cut(_box(-1, 1, -y - 1, y + 1, 0, g.pad))                         # in the step: a strip of cork, 1 mm
-    for s, z in itertools.product((-1, 1), GUIDES):
-        w = w.union(_box(0, 13, *sorted((s * (y - 3), s * y)), z - 5, z + 5)).union(_box(0, 13, *sorted((s * (y - 1), s * (IN - 0.2 if z < 40 else IN + 4))), z - 1.9, z + 1.9))
-        if z > 40:                                                          # the rubber band goes round these
-            w = w.union(_box(0, 13, *sorted((s * (IN + 3), s * (IN + 4))), z - 3.5, z + 3.5))
+    for s, (z, h) in itertools.product((-1, 1), zip(GUIDES, HALF)):
+        far = LONG if z < 40 else 13
+        w = w.union(_box(0, far, *sorted((s * (y - 3), s * y)), z - 3.5, z + 5)).union(_box(0, far, *sorted((s * (y - 1), s * (IN - 0.2 if z < 40 else OUT + 3.4))), z - h, z + h))
+        if z > 40:
+            w = w.cut(rod(PILOT / 2, s * (OUT + 4), s * (OUT - 7), 9, z))
     w = w.union(_box(0, 13, -y, y, top - 3, top)).union(_box(0, 3, -16, 16, top - 1, top + 24)).union(_box(0, 13, -16, 16, top + 21, top + 24))
     for s in (-1, 1):
         w = w.union(_box(0, 13, *sorted((s * 18, s * 28)), top - 10, top)).cut(_upright(PILOT / 2, 8, s * 23, top - 9, top + 1))
     return w.translate((x, 0, 0))
+
+
+def plate_arm(g: Wheel, s):
+    """Outside the cheek, on the end of the upper guide: down to where the rubber band has to pull.  The far one also carries a set screw that lifts the latch.
+    The other side is the same piece, turned round."""
+    z, h = GUIDES[1], HALF[1]
+    w = _prism_y([(3, 18.5), (15, 18.5), (15, z + 6.5), (3, z + 6.5)], OUT + 0.6, OUT + 6.6)
+    w = w.cut(_box(0, 99, OUT, OUT + 3.6, z - h - 0.12, z + h + 0.12)).cut(screw((9, z), OUT + 6.6, 1))                           # it sits on the guide
+    w = w.cut(cq.Workplane("YZ").polyline([(OUT, 30.0), (OUT, 0), (OUT + 3.6, 0), (OUT + 3.6, 27.0), (OUT + 0.6, 30.0)]).close().extrude(99))                 # below, it passes over the peg of the strips' arm
+    w = w.union(rod(2.6, OUT + 5, TIED[1], 9, GRIP)).union(_cone(2.6, 4.0, TIED[1], TIED[1] + 1.4, 9, GRIP))
+    w = w.cut(cq.Workplane("YZ").center(OUT + 4, FELT).circle(PILOT / 2).extrude(99))
+    return w if s > 0 else w.rotate((9, 0, 0), (9, 0, 1), 180)
+
+
+def spool(g: Wheel, s, y0=OUT + 0.3):
+    """The rubber band goes round it, and it turns on its screw.  A longer one, on the cheek, stands still and holds the band's end."""
+    a, b = TIED
+    w = rod(3.2, y0, b).union(rod(5, a - 0.8, a)).union(_cone(3.2, 5, a - 2.6, a - 0.8)).union(_cone(5, 3.2, a, a + 1.5)).union(_cone(3.2, 5, b, b + 1.8))
+    if y0 < OUT:
+        w = w.union(rod(5, y0, y0 + 1.5))
+    x, z = PULL if y0 > OUT else _tabs(g)[2]
+    w = w.cut(rod(SCREW / 2, y0 - 1, b + 3)).translate((x, 0, z))
+    return w if s > 0 else w.rotate((x, 0, 0), (x, 0, 1), 180)
+
+
+def band(g: Wheel, s, plate_=0.0, drop=0.0):
+    """A rubber band: from the post at the back, round the spool in front, to the arm of the plate."""
+    y, (x, z), end = sorted((s * (TIED[0] + 1.6), s * (TIED[1] - 0.4))), PULL, _tabs(g)[2]
+    turn = ring(3.3, 4.3, *y).translate((x, 0, z)).cut(_box(x, x + 9, -99, 99, z - 9, z + 9))
+    return turn.union(plank((x, z + 3.8), (9 + plate_, GRIP + 3.1 - drop), 0.5, *y)).union(plank((x, z - 3.8), (end[0], end[1] - 3.8), 0.5, *y))
+
+
+# ------------------------------------------------------------- the latch: as long as there are cards in the hopper, the crank turns only forward
+LATCH = (-6.0, 38.0)               # x, z: it turns there, on the far wall
+FELT = 47.0                        # z, there the plate touches it
+FREE, SHUT = 0.5, 1.7              # mm that the plate is from its end: here the latch leaves the drive gear, there it is all the way in.  With the strips out the empty plate stands at 0.36, with one card at 0.6
+BITES = 45.0                       # degrees round the drive gear
+TAIL = 2.0                         # mm, its springy tail is bent so far when it holds
+
+
+def held_by(g: Wheel, plate_: float) -> float:
+    """Degrees that the latch has turned away from the gear when the plate is so far from its end."""
+    return math.degrees(math.atan2(max(SHUT - plate_, 0), FELT - LATCH[1]))
+
+
+def latch(g: Wheel, lifted=0.0):
+    """A pawl for the drive gear, outside the far wall.  Turned back, the gear pushes it deeper in; forward, it clicks.  When the last card is gone the plate pushes its upper end, and it lets go.
+    A thin springy tail rests on the edge of the wall.  To let go by hand, push the tab on top.  Drawn as it is when it holds; the foot of the tail is lifted so far."""
+    (x, z), (cx, cz) = LATCH, (g.poke - g.roller, g.axle)
+    pitch, a = ROLLER_TEETH / 2, math.radians(BITES)
+    root, top = pitch - 1.45, pitch + 0.8
+    tooth = [(cx + r * math.cos(a) - t * math.sin(a), cz + r * math.sin(a) + t * math.cos(a)) for r, t in ((top + 1.5, -1.5), (root + 0.35, -0.25), (root + 0.35, 0.25), (top + 1.5, 1.5))]
+    tip = cx + (top + 2.6) * math.cos(a), cz + (top + 2.6) * math.sin(a)
+    y0, y1 = OUT + 2.0, OUT + 6.0
+    w = _prism_y(tooth, y0, y1).union(plank(tip, (x, z), 2.6, y0, y1)).union(rod(2.6, y0, y1, *tip)).cut(_box(-0.7, 9, -99, 99, 0, 32)).union(rod(5, OUT + 0.2, y1, x, z))       # the plate's arm comes near
+    face = SHUT - 0.5
+    w = w.union(_prism_y([(x - 3, z), (x + 3, z), (face, z + 6), (face, 72), (-4, 72), (-4, z + 6)], y0, y1))
+    path = [(-3.5, 65.0), (-12, 63.5), (-19, 58), (-23, 50), (-24, 41)]
+    path = [(a, b + (lifted - TAIL) * (i / 4) ** 2) for i, (a, b) in enumerate(path)]
+    for p, q in zip(path, path[1:]):
+        w = w.union(plank(p, q, 0.6, y0 + 1, y1)).union(rod(0.6, y0 + 1, y1, *q))
+    foot = -24, 34 + 1.7 + lifted - TAIL
+    w = w.union(plank(path[-1], foot, 0.9, y0 + 1, y1)).union(rod(1.7, OUT - 3, y1, *foot))
+    w = w.cut(rod(SCREW / 2, OUT, y1 + 1, x, z))
+    return w.mirror("XZ")
 
 
 def _upright(r, x, y, z0, z1):
@@ -797,7 +874,7 @@ def stand(g: Wheel, s):
     w = _prism_y([(-104, -66), *(at(107, a) for a in range(218, 323, 4)), (96, -66), (92, low), (-148, low), (-148, -137), (-102, -112), (-106, -82)], *y)
     for a in (225, 315):                                                    # it holds the foot of the wall on three sides, and from outside
         w = w.union(plank(at(108, a), at(128, a), 17, *sorted((s * BASE, s * OUT)))).union(plank(at(111.5, a), at(128, a), 17, *sorted((s * BASE, s * (OUT + 3)))))
-    w = w.cut(_wall(g).translate((0, s * IN if s > 0 else -OUT, 0))).cut(rod(107, *sorted((s * (BASE - 1), s * OUT)))).cut(outline(g).translate((0, IN if s > 0 else -OUT, 0)))
+    w = w.cut(_wall(g, s).translate((0, s * IN if s > 0 else -OUT, 0))).cut(rod(107, *sorted((s * (BASE - 1), s * OUT)))).cut(outline(g, s).translate((0, IN if s > 0 else -OUT, 0)))
     t = lambda u, t: tray_at(g, u, t)                                       # noqa: E731
     for hole in ([(26, low + 12), (80, low + 12), (84, -126), (60, -113), (40, -118), (30, -121)], [(-134, low + 12), (12, low + 12), (12, -158), t(12, -g.deep - 18), t(84, -g.deep - 18), t(108, -g.deep - 18), (-134, low + 22)]):
         w = w.cut(_prism_y(hole, -99, 99))                                  # no card comes here
@@ -844,6 +921,9 @@ def screws(g: Wheel = Wheel()) -> list:
         out += [("bar", c, s, (stand_, n)) for c, n in zip(_bars(g), ("crossbar", "crossbar", "cord_bar"))] + [("apron", c[:2], s, (stand_, "apron")) for c in _apron_screws(g)]
     out += [("post", at(AWAY, a), 1, ("side_near", "side_far")) for a in POSTS] + [("lever", _lever_line(g)[2], 1, ("side_near",)), ("scraper", BOSS, 1, ("side_near", "scraper"))]
     out += [("rubber band", spot(g, *HOOK), 1, ("side_near",)), ("rubber band", _lever_line(g)[1], 1, ("strips_arm",)), ("knob", (62, 0), 1, ("knob", "crank_wheel")), ("crank wheel", (0, 0), 1, ("crank_wheel", "wheel"))]
+    for s, end in ((-1, "far"), (1, "near")):
+        out += [("spool", spot(g, *PULL), s, (f"side_{end}", f"cheek_{end}"))]
+    out += [("latch", spot(g, *LATCH), -1, ("side_far", "cheek_far"))]
     return out + [("pinion", p["roller"], 1, ("roller",)), ("drive gear", p["roller"], -1, ("roller",)), ("strips' arm", p["strips"], 1, ("strips",))]
 
 
@@ -884,7 +964,9 @@ def pieces(g: Wheel = Wheel()) -> dict:
         "cheek_far": Piece(cheek(g, -1), (X, 90)), "cheek_near": Piece(cheek(g, 1), (X, -90)), "floor": Piece(here(floor(g)), (Y, 90 - tip)), "lip": Piece(here(lip(g)), (Y, 180 - tip)),
         "guard": Piece(here(guard(g)), (Y, 180 - tip)), "strips": Piece(here(strips(g)), (Y, 90 - tip - LIE)), "strips_arm": Piece(strips_arm(g), (X, -90)), "lever": Piece(lever(g), (X, 90)),
         "roller": Piece(here(roller(g)).rotate((p["roller"][0], 0, p["roller"][1]), (p["roller"][0], 1, p["roller"][1]), 360 * slots_by(g)), (X, 90)), "pinion": Piece(to(small, "roller"), (X, 90)), "drive_gear": Piece(to(drive, "roller"), (X, 90)), "puller_gear": Piece(to(driven, "puller"), (X, 90)),
-        "fork": Piece(fork(g), (Y, 90 - g.at - 13)), "front": Piece(here(front(g)), (Y, -tip - 90)), "plate": Piece(here(plate(g)), (Y, -tip - 90)), "roof": Piece(here(roof(g)), (Y, 180 - tip)),
+        "fork": Piece(fork(g), (Y, 90 - g.at - 13)), "front": Piece(here(front(g)), (Y, -tip - 90)), "plate": Piece(here(plate(g)), (Y, -tip - 90)),
+        "plate_arm": Piece(here(plate_arm(g, 1)), (X, 90), many=2), "spool": Piece(here(spool(g, 1)), (X, -90), many=2), "post": Piece(here(spool(g, 1, IN)), (X, -90), many=2), "latch": Piece(here(latch(g)), (X, 90)),
+        "roof": Piece(here(roof(g)), (Y, 180 - tip)),
         "pin_full": Piece(full, (X, 90), many=FULL), "pin_slim": Piece(slim, (X, 90), many=PINS - FULL),
     }
     return out
@@ -898,7 +980,7 @@ def bought(g: Wheel = Wheel()) -> dict:
     x, z = p["roller"]
     tread = up(_prism_y(_tread(g) + _tread(g, -2.95)[::-1], -g.grip / 2, g.grip / 2).translate((g.poke - g.roller, 0, g.axle)), g).rotate((x, 0, z), (x, 1, z), 360 * slots_by(g))
     x, z = p["puller"]
-    return {"tread": tread, "rod": rod(ROD / 2, -OUT - 8, IN + 1.4, x, z), "tubes": tubes}
+    return {"band0": up(band(g, 1), g), "band1": up(band(g, -1), g), "tread": tread, "rod": rod(ROD / 2, -OUT - 8, IN + 1.4, x, z), "tubes": tubes}
 
 
 def moved(found: dict, g: Wheel = Wheel(), wheel=0.0, shutter=0.0, plate=0.0, pin=False, rolled=0.0, back=0.0, drop=0.0) -> dict:
@@ -919,7 +1001,13 @@ def moved(found: dict, g: Wheel = Wheel(), wheel=0.0, shutter=0.0, plate=0.0, pi
     turn(("strips", "strips_arm"), p["strips"], -arm)
     turn(("lever",), _lever_line(g)[2], -lever_)
     (x0, z0), (x1, z1) = spot(g, 0, 0), spot(g, 1, 0)
-    for n, far, low in (("plate", plate, drop), ("roof", plate, drop), ("lip", back, 0.0)):
+    if "latch" in out:                                                      # its tail stays on the edge of the wall, and bends
+        out["latch"] = up(latch(g, TAIL + (LATCH[0] + 24) * math.sin(math.radians(held_by(g, plate)))), g)
+        turn(("latch",), spot(g, *LATCH), -held_by(g, plate))
+    for n, s in (("band0", 1), ("band1", -1)):
+        if n in out:
+            out[n] = up(band(g, s, plate, drop), g)
+    for n, far, low in (("plate", plate, drop), ("roof", plate, drop), ("plate_arm", plate, drop), ("plate_arm0", plate, drop), ("plate_arm1", plate, drop), ("lip", back, 0.0)):
         if n in out:
             out[n] = out[n].translate(((x1 - x0) * far + (z1 - z0) * low, 0, (z1 - z0) * far - (x1 - x0) * low))
     _, down, _ = slide(g)
