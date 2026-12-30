@@ -33,6 +33,7 @@ class Wheel:
     low: float = 4.0               # guard and plate hold the deck along two lines, from the floor up to here ...
     high: float = 54.0             # ... and from here to the top, so that a bowed deck may keep its bow
     hollow: float = 3.0            # between them the guard stands back
+    dent: float = 0.0              # the plate has no hollow: the deck leans on it while it is being loaded, and the last card would hang there by its foot
     slick: float = 0.15            # the tape they are covered with
     cork: float = 0.35             # friction of the pad on the plate, across from the roller: more than two sleeves have, less than the rubber.  Otherwise the last card goes along with the one before
     ease: float = 10.0             # mm, the rubber begins with a ramp
@@ -54,7 +55,8 @@ class Wheel:
     swap: tuple = (0.55, 0.90)     # of a round of the rubber: then they move
     # the shutter and the tray
     edge: float = -90.0
-    door: float = 140.0            # degrees, how far the shutter opens
+    door: float = 88.0             # degrees, how far the shutter opens: it has to stop before it comes to the feeder
+    wedge: float = 22.0            # degrees: there the casing begins thin.  The cards lie on the shutter, further out, when the wheel takes them back over that edge
     bands: tuple = ((-36, -24), (-6, 6), (24, 36))     # mm along the axle: here puller and shoe have their rubber; between them fingers of the casing
     lead: float = 10.0             # behind the gate the fingers begin with a slope: so far out.  A card's tail that still sticks out slides in under it
     near: float = 0.9              # and so many degrees behind the card's path
@@ -97,6 +99,7 @@ class WheelRig:
     watch_every: float = 0.0
     above: float = 25.0
     band: float = 5.0              # N, a spring presses the plate behind the deck: 4 to 8.  Less, and the deck does not follow; more, and the front card drags the second one through
+    stretch: float = 0.035         # N/mm more behind a thicker deck: the deck leans back, and the spring has to carry that too
     plate: float = 0.05            # kg
     press: float = 5.0             # N, the spring of the lip
     lazy: float = 5.0              # N s/m, its damping
@@ -111,7 +114,7 @@ class WheelRig:
     cover: float = 0.28
     tray: float = 0.08             # kg
     stick: float = 0.03            # N, friction of the tray on its rollers
-    pours: float = 1.75            # turns back
+    pours: float = 1.6             # turns back
     spare: int = 14                # slots that go by after the last card
     upto: str = "deck"
     already: int = 0               # so many cards are in the wheel when it starts: the end of a long deck, without the wait
@@ -196,7 +199,7 @@ class WheelRig:
         # the casing: from the gate round the right side to the bottom.  The shutter covers the rest
         r = g.rim + 0.7
         low, high, on = g.edge, g.at - 8.0, 360 + g.edge - g.door      # the casing: from the bottom round the right side to the gate, and from the gate to the shutter
-        casing = arc(r, low + 30, high, hy + 4, 2, 32) + arc(r, g.at + 6, on, hy + 4, 1.6, 10)
+        casing = arc(r, low + 30, high, hy + 4, 2, 32) + arc(r, g.at + 6, on - g.wedge, hy + 4, 1.6, 10)
         ends = [-hy - 4, *itertools.chain(*g.bands), hy + 4]
         fingers = []
         for y0, y1 in zip([ends[0]] + [e + 1 for e in ends[2::2]], [e - 1 for e in ends[1:-1:2]] + [ends[-1]]):        # the fingers
@@ -209,8 +212,9 @@ class WheelRig:
             shy = g.rim - 0.5 - g.shy + 0.7
             before = [P(r + 0.8, g.at - g.ready_by[0]), *(P(shy + 0.12 * (i % 4 > 0), a0 + (a1 - a0) * i / 4) for i in range(5))]
             casing += "".join(plate(p, q, half, 1.4, y=y) for some in (path, before) for p, q in zip(some, some[1:]))
-        ramp = [P(r + 1 + g.ramp * (1 - i / 8), low + 30 * i / 8) for i in range(9)]
-        casing += "".join(plate(p, q, hy + 4, 2) for p, q in zip(ramp, ramp[1:]))
+        for start, over in ((low, 30), (on, -g.wedge)):
+            ramp = [P(r + 1 + (g.ramp - 0.3) * (1 - i / 8), start + over * i / 8) for i in range(9)]
+            casing += "".join(plate(p, q, hy + 4, 2) for p, q in zip(ramp, ramp[1:]))
         shutter = f'<body name="shutter"><joint name="shutter" type="hinge" axis="0 -1 0"/>{heavy}{arc(r + g.ramp, on, 360 + low, hy + 4, 1.5, 24)}</body>'
         # the feeder
         tape = f'friction="{g.slick} 0.001 0.0001" priority="1"'
@@ -247,8 +251,9 @@ class WheelRig:
                + "".join(f'<geom type="cylinder" pos="0 {(y0+y1)/2*MM} 0" size="{g.shoe*MM} {(y1-y0)/2*MM}" euler="{math.pi/2} 0 0" {tape} mass="0.003"/>' for y0, y1 in g.bands) + '</body>')
         cork = f'friction="{g.cork} 0.001 0.0001" priority="1"'
         back = "".join(box(0, 6, -40, 40, z0, z1, f'mass="{a.weight/2}" {how}') for z0, z1, how in ((0, g.low, cork), (g.high, 66, tape)))
-        back += box(g.hollow, 6, -40, 40, g.low, g.high, tape + ' mass="0.001"')
-        back += plate((1, g.low), (g.hollow + 1, g.low + 12), 40, 2, tape + ' mass="0.001"')
+        back += box(g.dent, 6, -40, 40, g.low, g.high, tape + ' mass="0.001"')
+        if g.dent:
+            back += plate((1, g.low), (g.dent + 1, g.low + 12), 40, 2, tape + ' mass="0.001"')
         latch = f'<body name="latch"><joint name="latch" type="slide" axis="1 0 0"/>{heavy}{box(-8, g.gate + 0.6, -hy, hy, -bz - 4, -bz - 2.6)}</body>'
         weight = f'<body name="plate"><joint name="plate" type="slide" axis="1 0 0"/>{back}</body>'
         ox, oz = P(g.floor, g.at)
@@ -343,7 +348,7 @@ class WheelRig:
                 sim.qpos[lq], sim.qvel[lv] = -2.0 * MM * min(max((sim.time - self.WAIT + 0.15) / 0.05, 0), 1), 0
                 sim.qfrc_applied[sv], sim.qfrc_applied[gv] = self.pinch, -self.press
                 hold = back if sim.time < self.HOLD else back - self.close * (sim.time - self.HOLD)
-                sim.qfrc_applied[pv] = -self.band
+                sim.qfrc_applied[pv] = -self.band - self.stretch * sim.qpos[pq] / MM
                 if sim.qpos[pq] < hold * MM and hold > 0:
                     sim.qpos[pq], sim.qvel[pv] = hold * MM, 0 if sim.time < self.HOLD else -self.close * MM
                 elif sim.qpos[pq] < 0:
