@@ -135,6 +135,7 @@ class Crank:
     deal: float = 1.3              # turns of the wheel a second
     pour: float = 0.6
     pull: float = 8.0              # turns/s2
+    halts: tuple = ()              # ((slots, degrees), ...): when so many have gone by it stops, and turns back so far before it goes on
 
 
 @dataclass
@@ -171,6 +172,7 @@ class WheelRig:
     already: int = 0               # so many cards are in the wheel when it starts: the end of a long deck, without the wait
     pins: list = None              # or so: slot by slot, is there a full pin?
     ahead: float = None            # slots, before the first one comes by that can have a pin.  There are none in the drum's notches yet, see pindrum.py; None: 1 to 2, by chance
+    latched: float = 0.8           # degrees: so far the wheel can go back while there are cards in the hopper, then a latch holds it.  360: it has none.  A fin would clamp the card that is on its way in, and the roller go out of step
     feeder: dict = field(default_factory=dict)
 
     HOLD, WAIT = 0.40, 0.90
@@ -201,19 +203,45 @@ class WheelRig:
 
     def turned(self, gets) -> np.ndarray:
         """Turns of the wheel at every time step: forward, a rest, and back."""
-        dt, h, out = self.timestep, self.hand, []
-        for far, speed in ((len(gets) / self.g.slots, h.deal), (0.0, 1.0), (-self.pours, h.pour)):
-            x, v, way = 0.0, 0.0, math.copysign(1, far)
-            at = out[-1] if out else 0.0
-            if far == 0:
-                out += [at] * round(0.25 / dt)
-                continue
-            while abs(far) - x > 1e-7:
-                v = min(speed, v + h.pull * dt, math.sqrt(2 * h.pull * (abs(far) - x)) + 1e-3)
-                x = min(x + v * dt, abs(far))
+        dt, h, out = self.timestep, self.hand, [0.0]
+
+        def to(end, speed):
+            at, x, v = out[-1], 0.0, 0.0
+            far, way = abs(end - at), math.copysign(1, end - at)
+            while far - x > 1e-7:
+                v = min(speed, v + h.pull * dt, math.sqrt(2 * h.pull * (far - x)) + 1e-3)
+                x = min(x + v * dt, far)
                 out.append(at + way * x)
-            if self.upto == "slots":
-                break
+        for slots, back in h.halts:
+            to(slots / self.g.slots, h.deal)
+            to(slots / self.g.slots - min(back, self.latched) / 360, h.pour)
+        to(len(gets) / self.g.slots, h.deal)
+        out += [out[-1]] * round(0.25 / dt)
+        if self.upto != "slots":
+            to(out[-1] - self.pours, h.pour)
+        return np.array(out[1:])
+
+    def shuts(self, wheel) -> np.ndarray:
+        """Where the shutter is, in degrees, 0 when it is closed, while the wheel turns like that.  The tooth of its clip is between two fins.  The one behind it pushes it shut and then slips by; the one
+        before it draws it open, and slips by when the groove ends.  In between it falls shut by its own weight."""
+        g, dt = self.g, self.timestep
+        s, v = 0.0 if self.already else -g.opens, 0.0
+        between, out = (g.edge + s - wheel[0]) % g.step, []             # from the fin behind the tooth; at `step` it touches the one before it
+        for turned in np.diff(wheel, prepend=wheel[0]).tolist():
+            v += 5800 * math.sin(math.radians(g.door / 2 - s)) * dt     # degrees/s2: g / rim
+            fall = max(min(v * dt, -s), -g.opens - s)
+            v *= fall > -g.opens - s
+            s, between = s + fall, between + fall - turned
+            if between < 0:
+                push = min(-between, -s)
+                s, between, v = s + push, between + push, turned / dt
+                between += g.step * (between < 0)                       # shut: the fin slips by
+            elif between > g.step:
+                push = min(between - g.step, s + g.opens)
+                s, between, v = s - push, between - push, min(turned / dt, 0)
+                between -= g.step * (between > g.step + 1e-9)
+            v *= s < 0
+            out.append(s)
         return np.array(out)
 
     def lifted(self, u, gets) -> np.ndarray:
@@ -370,14 +398,13 @@ class WheelRig:
             sim.qpos[adr[k]:adr[k] + 7] = [at[0] * MM, rng.uniform(-0.5, 0.5) * MM, at[1] * MM, math.cos(lean / 2), 0, -math.sin(lean / 2), 0]
             x += t + 0.01
         path = self.turned(gets)
-        u = np.maximum.accumulate(path) * g.slots - ahead
+        u = path * g.slots - ahead
         wheel = np.radians(base) + path * TAU
         spin = u * TAU
         lifter = (self.lifted(u, gets) * (g.lift + g.behind) - g.behind + self.bends) / (g.pivot[1] - g.axle)    # radians: at the height of the roller it is `lift`
         most = path.max()
         turn = int(np.argmax(path >= most - 1e-9))
-        shut = np.where(np.arange(len(path)) <= turn, np.minimum(path * 360 - (0 if self.already else g.opens), 0), np.maximum(np.minimum((path - most) * 360 + (math.degrees(wheel[turn]) - 360 - g.edge) % g.step, 0), -g.opens))   # it clicks onto the next fin
-        shut = np.radians(shut)
+        shut = np.radians(self.shuts(np.degrees(wheel)))
         named = {name: joint(name) for name in ("wheel", "roller", "puller", "shutter")}
         _, sv = joint("shoe")
         _, gv = joint("lip")
