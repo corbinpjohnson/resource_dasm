@@ -578,7 +578,7 @@ The goal was to beat the best known printable shuffler for sleeved cards, the [h
 
 1. **Drop the whole deck** into the hopper on top. Nothing can fall through: the gate is closed.
 2. **Turn the crank forward**, a good turn a second (1.3 in the tables below), until the last card is gone. A wheel with 12 slots goes by under the hopper, and the feeder drops single cards into it, never two at a time.
-3. **Turn it back.** A flap opens under the wheel, and slot by slot the cards slide into a tray, which rolls away under the growing deck.
+3. **Turn it back, calmly:** a turn and a half, in two to three seconds. A flap opens under the wheel, and slot by slot the cards slide into a tray, which rolls away under the growing deck.
 4. **Take the deck.** For a full shuffle, do it twice.
 
 **The machine makes the chance, not your hand.** In the hub of the wheel lie 20 loose pins, 14 thick and 6 thin, which tumble like bingo balls. Behind each slot one pin falls into a notch. A thick one pushes a lever, and that slot gets a card. A thin one
@@ -625,7 +625,14 @@ Small decks, to find the rare faults (24 cards, 32 decks each, 768 cards; how ma
 |---|---|---|---|---|---|---|---|---|---|
 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **1** |
 
-And a slot that already holds 12 cards still takes one more: 48 of 48. Pouring out: none lost of 1920.
+And a slot that already holds 12 cards still takes one more: 48 of 48.
+
+**The way back is the one place where a fast hand does harm.** Straight cards, small and full decks:
+
+| Turns a second, backwards | 0.3 to 0.7 | 0.8 | 1.0 | 1.15 | 1.3 |
+|---|---|---|---|---|---|
+| Cards that did not reach the tray | none | none | 1 of 1696 | 72 of 432: **packets get caught** | **most** |
+| The deck | tidy | leans | untidy, some cards may face the wrong way | | |
 
 ### What the simulation taught
 
@@ -637,6 +644,8 @@ Each of these is a test in `TestWhatTheWheelTaught`, which makes the mistake aga
 - **Weak springs let bent cards through in pairs.** That goes for the strips (0.4 Nm instead of 0.25) and for the lip under the gate (20 N instead of 8).
 - **The last card jammed, not the first.** When a slot holds ten cards, the pile pushes against the new one while the gate still has its tail. Its foot swung to the wrong side of the fin. The wheel now comes 2 degrees earlier. The first run for the film found this.
 - **Turning back with cards in the hopper jams it.** So a latch only lets the crank turn forward until the hopper is empty. Decks with eight stops and turns back come out clean.
+- **A frantic hand turns back frantically, too.** For a long time only the way forward was tried with one. A packet needs 0.15 s to fall out, and at 0.9 turns a second the opening had gone by before that: of 324 bent cards 170 stayed behind. Now the flap opens by 84 degrees
+  instead of 60, as far as there is room, and at that speed none does. No flap helps against 1.3 turns a second.
 - **A harder pull on the deck does not make it safer.** With 7 N instead of 5 there were more late cards, not fewer.
 
 ### The parts
@@ -661,6 +670,7 @@ Each of these is a test in `TestWhatTheWheelTaught`, which makes the mistake aga
 - **It is a design that can be printed, not one that has been.** Friction, foam and rubber are guesses from data sheets and from the range that was tried. Real rubber bands vary by more than the numbers above suggest.
 - **Bent both ways is the weak spot that is left.** The roller slips for a moment when the second card is pinched together with the first. A card that comes a quarter of a slot too late hits a fin and gets stuck, and may hold another one back.
   And the last few of such cards may lie on their side in the tray, because no others follow that hold them up. Straighten them before you take the deck.
+- **Turn back calmly.** If it blocks, do not force it: turn a little forward, then back again. (That last advice has not been simulated.)
 - Double-sleeved cards need another gate: print the floor and the lip from `pieces(Wheel(gate=1.14))`. One machine does not do both.
 - The slots have no soft bottom but the foam in the hub. Leave that out, and the cards bounce.
 

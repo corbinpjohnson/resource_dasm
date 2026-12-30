@@ -100,9 +100,13 @@ def still(three_js: str, out: str, views=None, g: Wheel = Wheel(), open_: tuple 
     still_ = {p["names"][0]: rest.get(p["names"][0], at((0, 0, 0))) for p in parts}
     todo = [{"n": i, "says": "", "fade": 1, "look": look, "span": span, "turn": turn, "tip": tip, "clear": clear, "cards": [], "parts": still_, "tags": []} for i, (turn, tip, span, look) in enumerate(views)]
     shoot(three_js, todo, parts, [], CARD, out, 1, table=table(g), sheet=True, sun=SUN)
-    sheet = Image.open(out).convert("RGB")                                  # it has room for 12 pictures, two in a row, each with a line of words below
+    cropped(Image.open(out).convert("RGB"), len(todo)).save(out)
+
+
+def cropped(sheet, n: int):
+    """The first `n` pictures of a sheet.  It has room for 12, two in a row, each with a line of words below, and there are none here."""
     tall = sheet.height // 6
-    sheet.crop((0, 0, sheet.width, tall * ((len(todo) + 1) // 2) - round(tall * 0.12))).save(out)
+    return sheet.crop((0, 0, sheet.width, tall * ((n + 1) // 2) - round(tall * 0.12)))
 
 
 # ------------------------------------------------------------- one shuffle, with the pins that decided it

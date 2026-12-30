@@ -85,7 +85,7 @@ class Wheel:
     # the shutter and the tray
     edge: float = -90.0
     door: float = 88.0             # degrees, so much of the wheel the shutter covers
-    opens: float = 60.0            # and it goes back so far.  Further, and a card whose foot stands on its edge goes along to where the slot is level: there the foot slides over to the other fin, past the edge, and the card falls out beside the wheel
+    opens: float = 84.0            # and it goes back so far; any further, and it would meet the comb.  A packet needs 0.15 s to fall out.  So the hand may turn back at 1.0 turns a second; at 60 degrees only at 0.75, and faster than that the packets are caught between the wheel and the edge
     bands: tuple = ((-36, -24), (-6, 6), (24, 36))     # mm along the axle: here puller and shoe have their rubber; between them the fingers of the comb
     lead: float = 8.0              # behind the gate the fingers begin with a slope: so far out.  A card's tail that still sticks out slides in under it
     near: float = 1.1              # and so many degrees behind the card's path

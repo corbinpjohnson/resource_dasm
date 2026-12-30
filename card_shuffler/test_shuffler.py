@@ -3508,7 +3508,7 @@ class TestTheWheelsParts:
 
     # put together
     @pytest.mark.parametrize("now", [dict(pin=True), dict(wheel=11, pin=True, plate=3), dict(wheel=19, pin=True, plate=3), dict(wheel=28.1, pin=True, plate=3), dict(plate=1.45), dict(plate=98.0, drop=3.0), dict(shutter=30, wheel=14, plate=3, pin=True),
-                                     dict(shutter=59.8, wheel=5, pin=True), dict(rolled=88, pin=True), dict(back=2, pin=True)],
+                                     dict(shutter=83.8, wheel=5, pin=True), dict(rolled=88, pin=True), dict(back=2, pin=True)],
                              ids=["at rest", "dealing", "dealing, later", "and later", "no card may go", "plate drawn back", "flap half open", "flap open", "tray rolled away", "lip pushed back"])
     def test_no_part_runs_into_another(self, wheel_solids, now):
         import wheel_print as W
@@ -3654,6 +3654,10 @@ class TestTheWheelInThePhysicsEngine:
     def test_a_fast_hand(self):
         assert all(self.run(hand=Crank(deal=2.2), seed=s).tray["tray"] == 12 for s in (1, 2, 3))
 
+    def test_a_fast_hand_on_the_way_back(self):
+        """Every packet still gets out before the opening has gone by.  The deck is not tidy then, but it is all there."""
+        assert all(self.run(n=36, hand=Crank(pour=1.0), seed=s).tray["tray"] == 36 for s in (1, 2, 3))
+
     def test_a_wild_hand_that_stops_and_wants_to_go_back_again_and_again(self):
         """The latch does not let it."""
         wild = Crank(deal=2.0, halts=((4.45, 60), (5.3, 20), (7.5, 90), (8.7, 35), (10.4, 45), (12.1, 10), (13.6, 120)))
@@ -3698,6 +3702,11 @@ class TestWhatTheWheelTaught:
         """A fin clamps the card that is on its way in, and the roller goes out of step."""
         hand = Crank(deal=2.0, halts=((4.45, 60), (7.5, 90), (10.4, 45)))
         assert self.lost((1, 2, 5), hand=hand, latched=360.0) > 0 == self.lost((1, 2, 5), hand=hand)
+
+    def test_when_the_flap_opens_less_a_hand_that_turns_back_fast_catches_the_packets(self):
+        """A packet needs 0.15 s to fall out of its slot."""
+        caught = lambda **how: sum(36 - WheelRig(n=36, seed=s, hand=Crank(pour=0.9), **how).run().tray["tray"] for s in (1, 2, 3))              # noqa: E731
+        assert caught(g=Wheel(opens=60.0)) > 0 == caught()
 
     def test_with_too_much_play_in_the_guides_bent_cards_are_missed(self):
         assert self.lost((2,), n=24, g=Wheel(tilts=0.03), feeder=BENT) > 0 == self.lost((2,), n=24, feeder=BENT)
@@ -3746,6 +3755,12 @@ class TestTheWheelsFilm:
     def test_every_part_that_does_something_gets_its_name(self, shots):
         said = " ".join(tag.says for s in shots for tag in s.tags)
         assert all(word in said for word in ("Hopper", "Crank", "Feeder", "Wheel", "Flap", "Tray", "Roller", "pin", "lets go"))
+
+    @pytest.mark.parametrize("pictures, rows", [(1, 1), (2, 1), (3, 2), (12, 6)])
+    def test_a_sheet_of_stills_ends_below_its_last_picture(self, pictures, rows):
+        from PIL import Image
+        from wheel_film import cropped
+        assert cropped(Image.new("RGB", (1920, 6 * 450)), pictures).size == (1920, rows * 450 - 54)
 
     # the parts in it
     def test_labels_point_at_parts_that_are_there(self, shots, drawn):
