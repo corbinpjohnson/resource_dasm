@@ -38,19 +38,19 @@ class Wheel:
     cork: float = 0.35             # friction of the pad on the plate, across from the roller: more than two sleeves have, less than the rubber.  Otherwise the last card goes along with the one before
     ease: float = 10.0             # mm, the rubber begins with a ramp
     roller: float = 18.0           # it hands the front card to the puller
-    axle: float = 4.0
+    axle: float = 3.7              # so that teeth of module 1.5 fit: 12 on its shaft, 144 round the wheel
     grip: float = 40.0
     rubber: float = 30.0
     poke: float = 0.8              # it can reach so far through the guard
     puller: float = 6.0            # the roller under the gate; it turns all the time
     nip: float = -9.5              # height of its axle
-    faster: float = 1.1            # its surface, compared with the first roller's
+    faster: float = 1.05           # its surface, compared with the first roller's
     room: float = -0.1             # it stands so far behind the back of a card that touches the guard
-    shoe: float = 3.0              # a slick round shoe on a spring presses the card on it
+    shoe: float = 1.5              # a slick round shoe on a spring presses the card on it
     open: float = 0.40             # mm between the two when no card is there
     arcs: int = 1
     bay: float = 88.0
-    aim: float = -8.0             # when the roller takes hold of a card, the middle of its slot is so many degrees before the gate
+    aim: float = -10.0            # further from the pile that is in the slot already, but at -12 a card with 2 mm of bow meets the other wall.  When the roller takes hold of a card, the middle of its slot is so many degrees before the gate
     lift: float = 1.4              # a pin under the lever: the guard strips beside the roller come forward so far and hold the deck off the rubber
     swap: tuple = (0.55, 0.90)     # of a round of the rubber: then they move
     # the shutter and the tray
@@ -58,8 +58,8 @@ class Wheel:
     door: float = 88.0             # degrees, how far the shutter opens: it has to stop before it comes to the feeder
     wedge: float = 22.0            # degrees: there the casing begins thin.  The cards lie on the shutter, further out, when the wheel takes them back over that edge
     bands: tuple = ((-36, -24), (-6, 6), (24, 36))     # mm along the axle: here puller and shoe have their rubber; between them fingers of the casing
-    lead: float = 10.0             # behind the gate the fingers begin with a slope: so far out.  A card's tail that still sticks out slides in under it
-    near: float = 0.9              # and so many degrees behind the card's path
+    lead: float = 8.0              # behind the gate the fingers begin with a slope: so far out.  A card's tail that still sticks out slides in under it
+    near: float = 1.1              # and so many degrees behind the card's path
     comb: float = 3.0              # they reach so far inside the tips of the fins, which have notches there: no card can lie down over a fin
     calm_by: tuple = (8.0, 16.0, 24.0)      # degrees behind the gate: from the first to the second they are deepest, at the third they are back
     ready_by: tuple = (50.0, 24.0)          # and before the gate: from the first to the second they come in, so that cards that lie loose are down when they pass it
