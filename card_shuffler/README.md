@@ -574,10 +574,10 @@ What the simulation taught:
 ![wheel](wheel.png)
 
 The goal was to beat the best known printable shuffler for sleeved cards, the [hand-cranked riffle machine](https://makerworld.com/en/models/497170-card-shuffler) by Josh-3D, in as many ways as possible.
-**It is better at the shuffling itself, and at everything the hands have to do. It is not smaller, it prints no faster, and nobody has built it.**
+**It mixes better and leaves less to do for the hands. But it is bigger, takes a little longer to print, and nobody has built it.**
 
 1. **Drop the whole deck** into the hopper on top. Nothing can fall through: the gate is closed.
-2. **Turn the crank forward**, about two turns a second, until the last card is gone. A wheel with 12 slots goes by under the hopper, and the feeder drops single cards into it, never two at a time.
+2. **Turn the crank forward**, a good turn a second (1.3 in the tables below), until the last card is gone. A wheel with 12 slots goes by under the hopper, and the feeder drops single cards into it, never two at a time.
 3. **Turn it back.** A flap opens under the wheel, and slot by slot the cards slide into a tray, which rolls away under the growing deck.
 4. **Take the deck.** For a full shuffle, do it twice.
 
@@ -602,16 +602,22 @@ The rows about mixing come from the same count for both (`python pindrum.py`, 40
 
 ### Results
 
-MuJoCo, final geometry. A deck is "clean" when each card went singly into its slot and all of them lay in one tidy deck in the tray.
+MuJoCo, final geometry. A deck is "clean" when each card went singly into its slot and all of them came out in the tray as one deck. 20 full decks, 2060 cards, and none was lost.
 
 | Full deck | Clean | Time, from the first turn of the crank |
 |---|---|---|
-| 100 cards | 2 of 2 | 13.0, 13.7 s |
-| 120 cards | 1 of 1 | 14.8 s |
-| 140 cards | 1 of 1 | 16.5 s |
-| 100 cards, double-sleeved | 1 of 1 | 13.2 s |
+| 100 cards | 4 of 4 | 12.4 to 14.0 s |
+| 100 cards, a quick hand (2.2 turns a second) | 1 of 1 | 9.1 s |
 | 100 cards, a hand that stops eight times and turns back | 1 of 1 | 11.4 s |
-| 100 cards, bowed 2 mm forward | 1 of 1 | 13.2 s |
+| 60 cards, a slow hand (0.4 turns a second) | 1 of 1 | 22.4 s |
+| 120 cards | 1 of 1 | 14.8 s |
+| 140 cards | 2 of 2 | 16.5, 18.3 s |
+| 100 cards, double-sleeved | 2 of 2 | 12.8, 13.2 s |
+| 100 cards, grippy sleeves | 1 of 1 | 13.7 s |
+| 100 cards, worn roller | 1 of 1 | 13.4 s |
+| 100 cards, bowed 2 mm forward | 2 of 2 | 13.2, 13.9 s |
+| 100 cards, bowed 2 mm back | 2 of 2 | 13.2, 13.7 s |
+| 100 cards, bent 1 mm, both ways mixed | 2 of 2, but the last 2 and 4 cards leaned or lay on their side in the tray | 13.3, 13.6 s |
 
 Small decks, to find the rare faults (24 cards, 32 decks each, 768 cards; how many went wrong):
 
@@ -653,7 +659,8 @@ Each of these is a test in `TestWhatTheWheelTaught`, which makes the mistake aga
 ### What to know
 
 - **It is a design that can be printed, not one that has been.** Friction, foam and rubber are guesses from data sheets and from the range that was tried. Real rubber bands vary by more than the numbers above suggest.
-- **Bent both ways is the weak spot that is left.** The roller slips for a moment when the second card is pinched together with the first. A card that comes a quarter of a slot too late hits a fin.
+- **Bent both ways is the weak spot that is left.** The roller slips for a moment when the second card is pinched together with the first. A card that comes a quarter of a slot too late hits a fin and gets stuck, and may hold another one back.
+  And the last few of such cards may lie on their side in the tray, because no others follow that hold them up. Straighten them before you take the deck.
 - Double-sleeved cards need another gate: print the floor and the lip from `pieces(Wheel(gate=1.14))`. One machine does not do both.
 - The slots have no soft bottom but the foam in the hub. Leave that out, and the cards bounce.
 
