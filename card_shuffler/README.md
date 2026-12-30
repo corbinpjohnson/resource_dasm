@@ -627,11 +627,11 @@ Small decks, to find the rare faults (24 cards, 32 decks each, 768 cards; how ma
 
 And a slot that already holds 12 cards still takes one more: 48 of 48.
 
-**The way back is the one place where a fast hand does harm.** Straight cards, small and full decks:
+**The way back is the one place where a fast hand does harm.** Straight cards, normal, grippy and double-sleeved, small and full decks:
 
 | Turns a second, backwards | 0.3 to 0.7 | 0.8 | 1.0 | 1.15 | 1.3 |
 |---|---|---|---|---|---|
-| Cards that did not reach the tray | none | none | 1 of 1696 | 72 of 432: **packets get caught** | **most** |
+| Cards that did not reach the tray | none | none | 1 of 1696 | 72 of 432: **packets get caught** | 172 of 432 |
 | The deck | tidy | leans | untidy, some cards may face the wrong way | | |
 
 ### What the simulation taught
