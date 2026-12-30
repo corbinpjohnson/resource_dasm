@@ -24,7 +24,7 @@ CARD = WheelRig().rig().d
 GREEN, BLUE, ORANGE, RED, DARK, VIOLET, TEAL, STEEL, RUBBER = "#3f9b4f", "#4a78b5", "#f0a030", "#c65a45", "#3b4a57", "#8a6fb8", "#2f7d78", "#a9b4bd", "#22282e"
 COLOUR = {"wheel": ORANGE, "disc": ORANGE, "crank_wheel": GREEN, "knob": DARK, "side_far": BLUE, "side_near": BLUE, "shutter": RED, "comb_low": GREEN, "comb_high": GREEN, "stand_far": TEAL, "stand_near": TEAL, "crossbar": TEAL,
           "tray": VIOLET, "apron": VIOLET, "scraper": BLUE, "clip": GREEN, "tray_roller": DARK, "cheek_far": VIOLET, "cheek_near": VIOLET, "floor": VIOLET, "lip": RED, "guard": VIOLET, "strips": GREEN, "strips_arm": GREEN, "lever": RED,
-          "roller": DARK, "pinion": DARK, "drive_gear": DARK, "puller_gear": DARK, "fork": GREEN, "front": VIOLET, "plate": DARK, "pin_full": RED, "pin_slim": STEEL,
+          "roller": DARK, "pinion": DARK, "drive_gear": DARK, "puller_gear": DARK, "fork": GREEN, "front": VIOLET, "plate": DARK, "roof": DARK, "pin_full": RED, "pin_slim": STEEL,
           "rod": STEEL, "tubes": RUBBER, "tread": RUBBER}
 GLASS = {"side_near", "crank_wheel", "disc", "stand_near", "cheek_near", "knob"}               # what stands between the eye and the cards
 
@@ -51,8 +51,8 @@ def placed(g: Wheel, now: dict) -> dict:
     out = turned(("wheel", "disc", "crank_wheel", "knob"), (0, 0), now["wheel"])
     out |= turned(("roller", "tread", "pinion", "drive_gear"), p["roller"], -now["wheel"] * k)
     out |= turned(("puller_gear", "rod", "tubes"), p["puller"], now["wheel"] * k * W.ROLLER_TEETH / W.PULLER_TEETH)
-    out |= turned(("shutter", "clip"), (0, 0), now["shutter"]) | turned(("strips", "strips_arm"), p["strips"], now["strips"]) | turned(("lever",), W._lever_line(g)[2], -now["strips"] / 3)
-    out["plate"] = at(np.array([x1 - x0, 0, z1 - z0]) * now["plate"])
+    out |= turned(("shutter", "clip"), (0, 0), now["shutter"]) | turned(("strips", "strips_arm"), p["strips"], now["strips"]) | turned(("lever",), W._lever_line(g)[2], now["strips"] * W._ends(g)[1] / W._out(g))
+    out["plate"] = out["roof"] = at(np.array([x1 - x0, 0, z1 - z0]) * now["plate"])
     out["tray"] = at(np.array([down[0], 0, down[1]]) * now["tray"])
     return out
 
