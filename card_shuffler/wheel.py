@@ -27,6 +27,9 @@ class Wheel:
     gate: float = 0.82             # from the guard to the far edge
     bevel: tuple = (3.0, 1.2)      # that edge slopes: so far back, so far down
     taped: bool = True             # and is slick
+    holds: float = 0.9             # friction of the lip under it, rubber: a second card that gets in beside the first one stays
+    lip: float = 1.0               # mm high
+    yields: float = 2.0            # mm: slope and lip sit on a spring and can give way so far, so nothing can get wedged
     low: float = 4.0               # guard and plate hold the deck along two lines, from the floor up to here ...
     high: float = 54.0             # ... and from here to the top, so that a bowed deck may keep its bow
     hollow: float = 3.0            # between them the guard stands back
@@ -94,6 +97,8 @@ class WheelRig:
     above: float = 25.0
     band: float = 8.0             # N, a spring presses the plate behind the deck
     plate: float = 0.05            # kg
+    press: float = 5.0             # N, the spring of the lip
+    lazy: float = 5.0              # N s/m, its damping
     pinch: float = 30.0            # N, the shoe
     tyre: float = 30.0             # N/mm, the roller's rubber lies on something soft: here its axle gives instead
     rub: float = 0.03              # kg, what moves then
@@ -116,7 +121,7 @@ class WheelRig:
     def rig(self) -> Rig:
         g = self.g
         d = Dealer(pick_r=g.roller, pick_z=g.axle, proud=0.0, gate=g.gate)
-        return Rig(d, n=self.n, seed=self.seed, timestep=self.timestep, **{"weight": self.plate, **self.feeder})
+        return Rig(d, n=self.n, seed=self.seed, timestep=self.timestep, **{"weight": self.plate, "seam": True, **self.feeder})
 
     # -------------------------------------------------------- the plan
     def plan(self, rng) -> tuple:
@@ -211,8 +216,9 @@ class WheelRig:
         top, long, (bx, bz) = W + 6, g.bay + 12, g.bevel
         l = math.hypot(bx, bz)
         q = (bz / l / 2, -bx / l / 2)                                   # the plates lie behind their faces
-        hopper = [box(g.gate + bx, long, -hy - 1, hy + 1, -2, 0), box(g.gate, g.gate + 1, -hy - 1, hy + 1, -bz - 1, -bz, tape if g.taped else ''),
-                  plate((g.gate + q[0], -bz + q[1]), (g.gate + bx + q[0], q[1]), hy + 1, 1, tape if g.taped else '')]
+        hopper = [box(g.gate + bx, long, -hy - 1, hy + 1, -2, 0)]
+        lip = (f'<body name="lip"><joint name="lip" type="slide" axis="1 0 0" limited="true" solreflimit="{4*self.timestep} 1" range="0 {g.yields*MM}" damping="{self.lazy}"/><inertial pos="0 0 0" mass="0.01" diaginertia="1 1 1"/>'
+               + box(g.gate, g.gate + 1, -hy - 1, hy + 1, -bz - g.lip, -bz, f'friction="{g.holds} 0.001 0.0001" priority="1"') + plate((g.gate + q[0], -bz + q[1]), (g.gate + bx + q[0], q[1]), hy + 1, 1, tape if g.taped else '') + '</body>')
         y = g.grip / 2 + 1.5
         side = (hy + 1 - y) / 2                                         # the guard on both sides of the roller, and a slope down to there that begins behind the hollow: a ledge would catch a foot
         strips = "".join(box(-1.7, 0, *sorted((s * y, s * (hy + 1))), -2.2 - bz, g.low, tape) + plate((-0.85, g.low), (-g.hollow - 2.35, g.low + 18), side, 1.7, tape, y=s * (y + side)) for s in (-1, 1))
@@ -245,7 +251,7 @@ class WheelRig:
         weight = f'<body name="plate"><joint name="plate" type="slide" axis="1 0 0"/>{back}</body>'
         ox, oz = P(g.floor, g.at)
         lean = math.radians(g.at - 90)
-        feeder = f'<body pos="{ox*MM} 0 {oz*MM}" euler="0 {-lean} 0">{"".join(hopper)}{lifter}{roller}{nip}{latch}{weight}</body>'
+        feeder = f'<body pos="{ox*MM} 0 {oz*MM}" euler="0 {-lean} 0">{"".join(hopper)}{lip}{lifter}{roller}{nip}{latch}{weight}</body>'
         # the tray: r down its slope (to the left), t up from it, from the edge where the casing ends
         b, (ex, ez) = math.radians(g.slope), P(r + g.ramp, g.edge)
         self.frame = np.array([ex, ez]), np.array([-math.cos(b), -math.sin(b)]), np.array([-math.sin(b), math.cos(b)])
@@ -309,6 +315,7 @@ class WheelRig:
         shut = np.radians(shut)
         named = {name: joint(name) for name in ("wheel", "roller", "puller", "shutter", "lifter")}
         _, sv = joint("shoe")
+        _, gv = joint("lip")
         lq, lv = joint("latch")                                         # under the gate while the lid is open: the lid, when it closes, pushes it away
         series = {"wheel": wheel, "roller": spin, "puller": spin * g.roller * g.faster / g.puller, "lifter": lifter, "shutter": shut}
         pq, pv = joint("plate")
@@ -332,7 +339,7 @@ class WheelRig:
                     one, two = at_(series[name], i), at_(series[name], i + 1)
                     sim.qpos[q], sim.qvel[v] = one, (two - one) / dt
                 sim.qpos[lq], sim.qvel[lv] = -2.0 * MM * min(max((sim.time - self.WAIT + 0.15) / 0.05, 0), 1), 0
-                sim.qfrc_applied[sv] = self.pinch
+                sim.qfrc_applied[sv], sim.qfrc_applied[gv] = self.pinch, -self.press
                 hold = back if sim.time < self.HOLD else back - self.close * (sim.time - self.HOLD)
                 sim.qfrc_applied[pv] = -self.band
                 if sim.qpos[pq] < hold * MM and hold > 0:
