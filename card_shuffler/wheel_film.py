@@ -9,16 +9,19 @@ Usage:  python wheel_film.py THREE_JS run.npz [wheel.mp4]        run.npz is from
 from __future__ import annotations
 
 import math
+import random
 import sys
+from dataclasses import dataclass
 
 import numpy as np
 
+import pindrum
 import wheel_print as W
-from car_film import Shot, Tag, frames
+from car_film import FPS, Shot, Tag, frames
 from dealer_film import pose_at
 from ring_film import _mesh, about, at, shoot
 from shuttle import _box
-from wheel import Wheel, WheelRig
+from wheel import TAU, Wheel, WheelRig, line
 
 CARD = WheelRig().rig().d
 GREEN, BLUE, ORANGE, RED, DARK, VIOLET, TEAL, STEEL, RUBBER = "#3f9b4f", "#4a78b5", "#f0a030", "#c65a45", "#3b4a57", "#8a6fb8", "#2f7d78", "#a9b4bd", "#22282e"
@@ -26,6 +29,7 @@ COLOUR = {"wheel": ORANGE, "disc": ORANGE, "crank_wheel": GREEN, "knob": DARK, "
           "tray": VIOLET, "apron": VIOLET, "scraper": BLUE, "clip": GREEN, "tray_roller": DARK, "cheek_far": VIOLET, "cheek_near": VIOLET, "floor": VIOLET, "lip": RED, "guard": VIOLET, "strips": GREEN, "strips_arm": GREEN, "lever": RED,
           "roller": DARK, "pinion": DARK, "drive_gear": DARK, "puller_gear": DARK, "fork": GREEN, "front": VIOLET, "plate": DARK, "roof": DARK, "pin_full": RED, "pin_slim": STEEL,
           "rod": STEEL, "tubes": RUBBER, "tread": RUBBER}
+SUN = (320, 520, 760)               # it shines on the side of the crank
 GLASS = {"side_near", "crank_wheel", "disc", "stand_near", "cheek_near", "knob"}               # what stands between the eye and the cards
 
 
@@ -79,9 +83,125 @@ def still(three_js: str, out: str, views=None, g: Wheel = Wheel(), open_: tuple 
     rest = placed(g, {"wheel": 0.0, "shutter": 0.0, "strips": 0.0, "plate": 0.0, "tray": 0.0})
     still_ = {p["names"][0]: rest.get(p["names"][0], at((0, 0, 0))) for p in parts}
     todo = [{"n": i, "says": "", "fade": 1, "look": look, "span": span, "turn": turn, "tip": tip, "clear": clear, "cards": [], "parts": still_, "tags": []} for i, (turn, tip, span, look) in enumerate(views)]
-    shoot(three_js, todo, parts, [], CARD, out, 1, table=table(g), sheet=True)
+    shoot(three_js, todo, parts, [], CARD, out, 1, table=table(g), sheet=True, sun=SUN)
+
+
+# ------------------------------------------------------------- one shuffle, with the pins that decided it
+AHEAD, REST = 1.5, 0.5             # slots before the first one that can have a pin; s, the pins come to rest
+
+
+def play(n: int = 100, seed: int = 0, **more) -> dict:
+    """The drum in the physics engine says which slots get a card; then the whole machine runs with that, and the drum once more for the pictures."""
+    g, drum = Wheel(), pindrum.Drum()
+    rig = WheelRig(g=g, n=n, seed=seed, ahead=AHEAD, watch_every=0.01, **more)
+    begin = math.radians(W.FEEL - (AHEAD + g.swap[1] - 0.5) * g.step - g.step / 2)          # so that a pin is in the middle of the lever's foot when the strips have to be back
+
+    def turning(gets):
+        return begin + TAU * np.concatenate([np.zeros(round(REST / drum.timestep)), rig.turned(gets)])
+    path = turning([True] * 240)
+    full = random.Random(seed).sample(range(drum.pins), drum.pins - drum.slim)
+    slot = lambda i: round((path[i] - begin) / TAU * g.slots - AHEAD - g.swap[1] + 0.5)                                         # noqa: E731
+    by = {slot(i): pin in full for i, _, pin in pindrum.run(path, seed, drum)[0]}
+    rig.pins = [by.get(j, False) for j in range(max(by))]
+    r = rig.run()
+    path = turning(rig.gets)
+    seen = np.array(pindrum.run(path, seed, drum, watch_every=0.01)[1])
+    t = np.array([f[0] for f in r.record])
+    at_ = np.clip(((t - rig.WAIT + REST) / 0.01).round().astype(int), 0, len(seen) - 1)
+    col = lambda i: np.array([f[i] for f in r.record])                                                                          # noqa: E731
+    return dict(t=t, wheel=np.degrees(col(1)), strips=np.degrees(col(3)), shutter=np.degrees(col(4)), plate=col(5), tray=col(6), cards=np.array([f[7] for f in r.record]), pins=seen[at_], full=np.array(sorted(full)),
+                thick=np.array(r.thick), slots=np.array(r.slot), seconds=r.time, turns=r.turns, says=line(r), clean=not r.missed and not r.astray and r.tray["tray"] == n and r.singly)
+
+
+def times(run) -> tuple:
+    """(the crank begins to turn, it turns back, it stops, the cards are at rest)"""
+    t, w = run["t"], run["wheel"]
+    d = np.diff(w)
+    return float(t[np.flatnonzero(d > 1e-3)[0]]), float(t[np.flatnonzero(d < -1e-3)[0]]), float(t[np.flatnonzero(d < -1e-3)[-1] + 1]), float(t[-1])
+
+
+@dataclass(frozen=True)
+class View(Shot):
+    hide: tuple = ()               # parts that are left out, so that one sees what is behind them
+    takes: tuple = (0.0, 0.0)      # how far the hand has taken the deck out of the tray, from 0 to 1
+
+
+def in_hand(g: Wheel, u: float) -> np.ndarray:
+    """Where the deck is then: first up out of the tray, then away from the machine."""
+    _, _, up = W.slide(g)
+    return np.array([up[0], 0, up[1]]) * 112 * min(1, 2 * u) + np.array([-150, 0, 10]) * max(0, 2 * u - 1)
+
+
+BEFORE = ("lever", "strips_arm", "pinion", "side_near", "crank_wheel", "cheek_near", "disc", "knob", "scraper")         # what stands before the feeder, seen from the side of the crank
+
+
+def storyboard(run) -> list:
+    """First the whole machine and the names of its parts, then one shuffle from the drop to the finished deck."""
+    begins, turns, stops, end = times(run)
+    whole, top, low = (0, 0, -30), (44, 0, 112), (-50, 0, -110)
+    names = (                                                               # the places are those in the drawing; a part that turns takes its label along
+        Tag("Hopper: the deck goes in here", "cheek_near", (120, 48, 130), (-90, -130), 0.4),
+        Tag("Crank", "knob", (62, 95, 0), (-330, 10), 1.1),
+        Tag("Feeder: lets one card go at a time", "guard", (52, 40, 150), (400, 0), 1.8),
+        Tag("Wheel with 12 slots", "side_near", (-70, 50, 50), (250, -60), 2.5),
+        Tag("Flap", "shutter", (-60, 46, -76), (270, -10), 3.2),
+        Tag("Tray: the deck comes out here", "tray", (-60, 46, -140), (300, 60), 3.9),
+    )
+    x, z = W.places(Wheel())["roller"]
+    feeds, pins = begins + 1.2, begins + 2.0
+    return [
+        View(0, 0, 7, "The whole machine. It works by hand, without a motor", whole, 960, 62, 16, clear=1.0, glide=7, sweep=360, empty=True),
+        View(0, 0, 7, "Drop the deck in, turn the crank, take the deck out", whole, 960, 70, 14, clear=0.25, empty=True, tags=names),
+        View(0, begins, 3, "1. Drop in the whole deck", (30, 0, 40), 860, 70, 14, above=230, clear=0.25),
+        View(feeds, feeds + 0.45, 10, "2. Turn the crank: cards fall one at a time (slow)", top, 270, 86, 5, clear=0.08, hide=BEFORE,
+             tags=(Tag("Roller", "side_near", (x, 22, z), (220, -40), 1.2), Tag("Green: lets the deck come when a card may go", "strips", (40, 30, 122), (-150, -190), 2.6))),
+        View(pins, pins + 0.9, 11, "Loose pins, like bingo balls, choose the slots (slow)", (14, 0, 8), 330, 88, 6, clear=0.12,
+             tags=(Tag("Full pin at the lever: a card", "side_near", (43, 60, -8), (-190, 120), 1.4), Tag("Thin pin: no card", "side_near", (0, 60, -44), (260, 60), 2.8))),
+        View(begins, turns, turns - begins, f"The whole deck at real speed: {turns - begins:.0f} seconds", whole, 900, 66, 18, clear=0.2),
+        View(turns, turns + 0.9, 7, "3. Turn back: the flap opens, the cards drop out (slow)", low, 520, 78, 10, clear=0.15),
+        View(turns + 0.9, end, end - turns - 0.9, "The tray rolls away under the growing deck (real speed)", low, 560, 72, 14, clear=0.2),
+        View(end, end, 4, "4. Take the deck", (-110, 0, -90), 640, 78, 22, clear=0.2, takes=(0.0, 1.0)),
+        View(end, end, 5, "The colours show the old order", (-255, 0, -45), 330, 112, 38, clear=0.2, takes=(1.0, 1.0)),
+        View(end, end, 4, "Do it twice, and the order is close to pure chance", (-255, 0, -45), 330, 112, 38, clear=0.2, takes=(1.0, 1.0)),
+    ]
+
+
+def film(three_js: str, run, out: str, workers: int = 4, only=None, sharp: float = 1.5, g: Wheel = Wheel()) -> int:
+    t, todo, parts = run["t"], [], made(g)
+    for full, colour in ((True, RED), (False, STEEL)):
+        names = [f"pin{i}" for i in range(run["pins"].shape[1]) if (i in run["full"]) == full]
+        lone = W.pins(g)[0 if full else 1].translate((-W.at(W.DRUM + W.DEEP - W.PIN / 2, W.notch(g))[0], 0, -W.at(W.DRUM + W.DEEP - W.PIN / 2, W.notch(g))[1]))
+        parts.append({"names": names, "color": colour, "glass": False, "xyz": np.array(_mesh(lone)).round(3).ravel().tolist()})
+    shots = storyboard(run)
+    whose = [(s, k / max(1, round(s.lasts * FPS) - 1)) for s in shots for k in range(round(s.lasts * FPS))]
+    for i, (f, (shot, along)) in enumerate(zip(frames(shots), whose, strict=True)):
+        if only is not None and i not in only:
+            continue
+        now = {k: float(np.interp(f["t"], t, run[k])) for k in ("wheel", "strips", "shutter", "plate", "tray")}
+        if f["above"] > 1000:                                               # no deck yet: the plate stands at the front
+            now["plate"] = 2.0
+        q = pose_at(t, run["cards"], f["t"])
+        q[:, 2] += f["above"]
+        q[:, :3] += in_hand(g, shot.takes[0] + (shot.takes[1] - shot.takes[0]) * along)
+        where = {n: at((0, 0, 0)) for p in parts for n in p["names"]} | placed(g, now)
+        k = int(np.clip(np.searchsorted(t, f["t"]), 1, len(t) - 1))
+        u = (f["t"] - t[k - 1]) / (t[k] - t[k - 1])
+        for n, (x, z) in enumerate(run["pins"][k - 1] * (1 - u) + run["pins"][k] * u):
+            where[f"pin{n}"] = at((float(x), 0, float(z)))
+        f["tags"] = [{"says": tag.says, "at": (np.reshape(where[tag.on], (4, 4)).T @ [*tag.spot, 1])[:3].round(2).tolist(), "to": tag.to, "seen": seen} for tag, seen in f["tags"]]
+        todo.append({**f, "look": [float(v) for v in f["look"]], "n": len(todo), "hide": shot.hide, "cards": q.round(3).tolist(), "parts": where})
+    return shoot(three_js, todo, parts, run["thick"], CARD, out, workers, table=table(g), sheet=only is not None, sharp=sharp, sun=SUN)
 
 
 if __name__ == "__main__":
-    if sys.argv[2] == "--still":
+    if sys.argv[1] == "--run":
+        found = play(*(int(a) for a in sys.argv[3:5]))
+        np.savez(sys.argv[2], **found)
+        print("clean" if found["clean"] else "NOT clean", found["says"])
+    elif sys.argv[2] == "--still":
         still(sys.argv[1], sys.argv[3])
+    else:
+        shot = dict(np.load(sys.argv[2]))
+        if not shot["clean"]:
+            sys.exit("this run did not turn one deck into one deck: not a fair film")
+        print(film(sys.argv[1], shot, [*sys.argv[1:], "wheel.mp4"][2]), "pictures")

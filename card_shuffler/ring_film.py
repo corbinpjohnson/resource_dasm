@@ -166,7 +166,7 @@ r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;document.body.a
 const scene=new THREE.Scene();scene.background=new THREE.Color('#eef0ee');scene.fog=new THREE.Fog('#eef0ee',2200,7000);
 const cam=new THREE.PerspectiveCamera(20,W/H,40,20000);cam.up.set(0,0,1);
 scene.add(new THREE.HemisphereLight('#ffffff','#b9c0bb',2.1));
-const sun=new THREE.DirectionalLight('#ffffff',2.1);sun.position.set(260,-420,760);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.6;
+const sun=new THREE.DirectionalLight('#ffffff',2.1);sun.position.set(...(S.sun||[260,-420,760]));sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.6;
 Object.assign(sun.shadow.camera,{left:-520,right:520,top:520,bottom:-520,near:50,far:1800});scene.add(sun);
 const table=new THREE.Mesh(new THREE.PlaneGeometry(30000,30000),new THREE.MeshStandardMaterial({color:'#dfe3df',roughness:1}));table.position.z=S.table;table.receiveShadow=true;scene.add(table);
 const named={};
@@ -176,7 +176,7 @@ for(const p of S.parts){const g=new THREE.BufferGeometry();g.setAttribute('posit
 const n=S.thick.length,cards=S.thick.map((t,k)=>{const c=new THREE.Color().setHSL(.8*k/(n-1),.75,.5+.06*(k%2));
   const m=new THREE.Mesh(new THREE.BoxGeometry(t*.86,S.card_y,S.card_z),new THREE.MeshStandardMaterial({color:c,roughness:.6}));m.castShadow=m.receiveShadow=true;scene.add(m);return m;});
 window.draw=f=>{
-  for(const k in f.parts){const [m,glass]=named[k];m.matrix.fromArray(f.parts[k]);if(glass){m.material.opacity=f.clear;m.material.depthWrite=f.clear>.95;}}
+  for(const k in f.parts){const [m,glass]=named[k];m.matrix.fromArray(f.parts[k]);m.visible=!(f.hide||[]).includes(k);if(glass){m.material.opacity=f.clear;m.material.depthWrite=f.clear>.95;}}
   f.cards.forEach((q,k)=>{cards[k].position.set(q[0],q[1],q[2]);cards[k].quaternion.set(q[4],q[5],q[6],q[3]);});
   const at=new THREE.Vector3(...f.look),D=f.span/2/Math.tan(cam.fov*Math.PI/360)/cam.aspect,a=f.turn*Math.PI/180,e=f.tip*Math.PI/180;
   cam.position.set(at.x+D*Math.cos(a)*Math.cos(e),at.y+D*Math.sin(a)*Math.cos(e),at.z+D*Math.sin(e));cam.lookAt(at);
@@ -191,13 +191,13 @@ const pen=document.createElement('canvas').getContext('2d');
 </script>"""
 
 
-def shoot(three_js: str, todo: list, made: list, thick, d, out: str, workers: int = 4, table: float = -26, sheet: bool = False, sharp: float = 1.0) -> int:
+def shoot(three_js: str, todo: list, made: list, thick, d, out: str, workers: int = 4, table: float = -26, sheet: bool = False, sharp: float = 1.0, sun=None) -> int:
     """Draw the pictures in a browser and make a film of them, or with `sheet` one page of them.  Also used by row_film.py."""
     from animate import SHOOT
     with tempfile.TemporaryDirectory() as tmp:
         D = Path(tmp)
         (D / "three.js").write_bytes(Path(three_js).read_bytes())
-        (D / "scene.js").write_text("const SCENE=" + json.dumps({"parts": made, "thick": [float(x) for x in thick], "card_y": d.card_y, "card_z": d.card_z, "table": table}))
+        (D / "scene.js").write_text("const SCENE=" + json.dumps({"parts": made, "thick": [float(x) for x in thick], "card_y": d.card_y, "card_z": d.card_z, "table": table, "sun": sun}))
         (D / "page.html").write_text(PAGE)
         (D / "shoot.js").write_text(SHOOT)
         jobs = []

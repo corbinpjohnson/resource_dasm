@@ -1,7 +1,25 @@
-"""The wheel (draft)."""
+"""The wheel, version 6: the car's feeder stands still, and the slots go by under it.
+
+A wheel with 12 slots turns on one axle.  The deck stands in a hopper on top.  The crank turns the wheel, and the feeder drops single cards
+into the slots that pass: one push of its roller for each slot.  Which slots get one is chance: see pindrum.py.  Turn the crank back, and a
+shutter under the wheel opens: slot by slot the cards fall into a tray, as one deck.
+
+    the hopper      a plate on a rubber band presses the deck against the guard, a wall in front of it
+    the strips      close the gate: they come forward beside the roller and hold the deck off it.  A spring does that; a full pin in the
+                    drum pushes them back by a lever.  No pin, and the gate stays closed: so it is while the deck is dropped in
+    the roller      pushes the front card down through the gate, which is wide enough for one; the puller below it draws the card out
+    the lip         behind the gate, rubber on a spring: it holds the second card back
+    the rails       carry the cards in the wheel by their two edges, and the teeth of its fins turn beyond them: no card can get under a fin
+    the shutter     closes the wheel at the bottom.  It hangs on the fins by a springy click: forward it stays, back it goes along
+
+Cards can be stiff plates (quick), or five strips on springs that keep the bow of a worn deck (`strips=5, curl=2`: 2 mm).  Bent cards taught most
+of what is written beside the numbers below.
+
+Usage:  python wheel.py "n=100, seed=1"                                 a deck of 100, watched from the drop to the tray (some minutes)
+        python wheel.py "n=100, feeder=dict(strips=5, curl=2)"          the same with bent cards (a quarter of an hour)
+"""
 from __future__ import annotations
 
-import itertools
 import math
 import random
 import sys
@@ -26,8 +44,7 @@ class Wheel:
     at: float = 70.0              # the cards come down on this radius
     floor: float = 112.0           # their feet stand so far from the axle
     gate: float = 0.92             # from the guard to the far edge
-    bevel: tuple = (3.0, 1.2)      # that edge slopes: so far back, so far down
-    taped: bool = True             # and is slick
+    bevel: tuple = (3.0, 1.2)      # that edge slopes: so far back, so far down.  It is slick
     holds: float = 0.9             # friction of the lip under it, rubber: a second card that gets in beside the first one stays
     nose: float = 0.5              # mm: above the rubber the lip is slick: the foot of a bent card stands on this edge first
     lip: float = 1.0               # mm high
@@ -38,7 +55,6 @@ class Wheel:
     high: float = 62.0             # ... and from here to the top, so that a bowed deck may keep its bow
     eaves: tuple = (3.3, 70.0)     # mm: at the top, above the cards' upper edges, the guard comes forward so far.  A deck that is dropped in lands behind that, on the floor, and no foot gets caught on the guard
     hollow: float = 3.0            # between them the guard stands back
-    dent: float = 0.0              # the plate has no hollow: the deck leans on it while it is being loaded, and the last card would hang there by its foot
     rocks: float = 15.0            # mm: the rubber band draws the plate at this height, and it can tilt.  So it lies flat against any deck, and most of its force comes to the foot, where the roller is
     tilts: float = 0.02            # radians, so far
     roof: tuple = (6.0, 67.8, 1.5)  # mm: the plate reaches so far forward over the last cards, so high, and its front edge is so much higher.  Whenever the strips push the deck's foot back, those cards would creep up a little
@@ -57,7 +73,6 @@ class Wheel:
     room: float = -0.1             # it stands so far behind the back of a card that touches the guard
     shoe: float = 1.5              # a slick round shoe on a spring presses the card on it
     open: float = 0.40             # mm between the two when no card is there
-    arcs: int = 1
     bay: float = 96.0              # the plate goes back so far: a deck of 120 cards, and room for the hand
     aim: float = -10.0            # further from the pile that is in the slot already, but at -12 a card with 2 mm of bow meets the other wall.  When the roller takes hold of a card, the middle of its slot is so many degrees before the gate
     lift: float = 1.4              # the guard's strips beside the roller stand out so far: they hold the deck off the rubber and close the gate.  A spring does that.  Only a full pin under the lever lets them go back
@@ -65,12 +80,11 @@ class Wheel:
     corner: float = 27.5           # mm along the axle: from here outwards the guard's foot does not move, the strips are further in
     pivot: tuple = (-10.0, 26.0)   # x, z: the strips hang on a shaft there
     foot: float = -0.8             # and they end so low: any lower, and they would hit the lip when they come forward
-    latched: bool = False          # something closes the gate while the deck is dropped in
     swap: tuple = (0.40, 0.60, 0.78)      # of a round of the rubber: from the first to the second they go back, for the next slot; or they come out again from the second to the third.  Between two cards they stay back
     # the shutter and the tray
     edge: float = -90.0
-    door: float = 88.0             # degrees, how far the shutter opens: it has to stop before it comes to the feeder
-    opens: float = 86.0            # and it goes back so far: any further, and it would run into the feeder
+    door: float = 88.0             # degrees, so much of the wheel the shutter covers
+    opens: float = 60.0            # and it goes back so far.  Further, and a card whose foot stands on its edge goes along to where the slot is level: there the foot slides over to the other fin, past the edge, and the card falls out beside the wheel
     bands: tuple = ((-36, -24), (-6, 6), (24, 36))     # mm along the axle: here puller and shoe have their rubber; between them the fingers of the comb
     lead: float = 8.0              # behind the gate the fingers begin with a slope: so far out.  A card's tail that still sticks out slides in under it
     near: float = 1.1              # and so many degrees behind the card's path
@@ -113,7 +127,7 @@ class Wheel:
 
     @property
     def part(self) -> float:
-        return self.rubber / (TAU * self.roller / self.arcs)
+        return self.rubber / (TAU * self.roller)
 
 
 @dataclass(frozen=True)
@@ -156,6 +170,7 @@ class WheelRig:
     upto: str = "deck"
     already: int = 0               # so many cards are in the wheel when it starts: the end of a long deck, without the wait
     pins: list = None              # or so: slot by slot, is there a full pin?
+    ahead: float = None            # slots, before the first one comes by that can have a pin.  There are none in the drum's notches yet, see pindrum.py; None: 1 to 2, by chance
     feeder: dict = field(default_factory=dict)
 
     HOLD, WAIT = 0.40, 0.90
@@ -181,7 +196,7 @@ class WheelRig:
         gone = j - len(gets)
         start = (start - gone) % g.slots                                # `start` is the slot at the gate when the wheel starts
         self.due = [i for i, x in enumerate(gets) if x]                 # the slot that is at the gate when card already + i leaves
-        gets += [True] * self.spare
+        self.gets = gets = gets + ([bool(p) for p in self.pins[j:j + self.spare]] if self.pins else [True] * self.spare)
         return slot, gets, start
 
     def turned(self, gets) -> np.ndarray:
@@ -264,7 +279,7 @@ class WheelRig:
         q = (bz / l / 2, -bx / l / 2)                                   # the plates lie behind their faces
         hopper = [box(g.gate + bx, long, -hy - 1, hy + 1, -2, 0)]
         lip = (f'<body name="lip"><joint name="lip" type="slide" axis="1 0 0" limited="true" solreflimit="{4*self.timestep} 1" range="0 {g.yields*MM}" damping="{self.lazy}"/><inertial pos="0 0 0" mass="0.01" diaginertia="1 1 1"/>'
-               + box(g.gate, g.gate + 1, -hy - 1, hy + 1, -bz - g.nose - g.lip, -bz - g.nose, f'friction="{g.holds} 0.001 0.0001" priority="1"') + (box(g.gate, g.gate + 1, -hy - 1, hy + 1, -bz - g.nose, -bz, tape) if g.nose else '') + plate((g.gate + q[0], -bz + q[1]), (g.gate + bx + q[0], q[1]), hy + 1, 1, tape if g.taped else '') + '</body>')
+               + box(g.gate, g.gate + 1, -hy - 1, hy + 1, -bz - g.nose - g.lip, -bz - g.nose, f'friction="{g.holds} 0.001 0.0001" priority="1"') + (box(g.gate, g.gate + 1, -hy - 1, hy + 1, -bz - g.nose, -bz, tape) if g.nose else '') + plate((g.gate + q[0], -bz + q[1]), (g.gate + bx + q[0], q[1]), hy + 1, 1, tape) + '</body>')
         y = g.grip / 2 + 1.5
         foot = lambda y0, y1: "".join(box(-1.7, 0, *sorted((s * y0, s * y1)), g.foot, g.low, tape) + plate((-0.85, g.low), (-g.hollow - 2.35, g.low + g.steep), (y1 - y0) / 2, 1.7, tape, y=s * (y0 + y1) / 2) for s in (-1, 1))        # noqa: E731
         strips = foot(g.grip / 2 + 1.5, g.corner - 0.5)                 # the guard's foot on both sides of the roller, and a slope down to there that begins behind the hollow: a ledge would catch a card's foot
@@ -280,9 +295,9 @@ class WheelRig:
             foot, tip = g.rim - 0.5 - g.shy + 1.2 - g.floor, g.nip + 0.5
             hopper.append(plate((back_ + 0.4, foot - 1.2), (back_ + 0.4, tip), half, 0.8, y=y) + plate((back_ + 0.9, tip), (back_ + 4.0, foot), half, 0.8, y=y))
         hopper += [box(-60, -3, s * (hy + 0.7), s * (hy + 3.7), over, 0) for s in (-1, 1)]
-        rods, r0, many, turn = "", 4.0, math.ceil(g.rubber / 1.3), TAU / g.arcs
-        for i, k in itertools.product(range(many + 1), range(g.arcs)):
-            t, s = turn * (g.part * i / many + k), g.rubber * i / many
+        rods, r0, many = "", 4.0, math.ceil(g.rubber / 1.3)
+        for i in range(many + 1):
+            t, s = TAU * g.part * i / many, g.rubber * i / many
             rr = g.roller - (g.poke + 0.2) * max(1 - s / g.ease, 0) - r0
             rods += (f'<geom type="cylinder" size="{r0*MM} {g.grip/2*MM}" pos="{rr*math.cos(t)*MM} 0 {rr*math.sin(t)*MM}" euler="{math.pi/2} 0 0" '
                      f'friction="{a.rubber} 0.001 0.0001" priority="1" solref="{self.soft} 1" mass="0.0001"/>')
@@ -294,17 +309,14 @@ class WheelRig:
                + "".join(f'<geom type="cylinder" pos="0 {(y0+y1)/2*MM} 0" size="{g.shoe*MM} {(y1-y0)/2*MM}" euler="{math.pi/2} 0 0" {tape} mass="0.003"/>' for y0, y1 in g.bands) + '</body>')
         cork = f'friction="{g.cork} 0.001 0.0001" priority="1"'
         back = "".join(box(0, 6, -40, 40, z0, z1, f'mass="{a.weight/2}" {how}') for z0, z1, how in ((0, g.pad, cork), (g.high, 66, tape)))
-        back += box(g.dent, 6, -40, 40, g.pad, g.high, tape + ' mass="0.001"')
+        back += box(0, 6, -40, 40, g.pad, g.high, tape + ' mass="0.001"')
         if g.roof:                                                      # two tabs, they go through notches in the guard
             (far, z, up_), way = g.roof, f'friction="{g.slick} 0.001 0.0001" priority="1" mass="0.001"'
             back += "".join(plate((0, z + 0.5), (-far, z + 0.5), 6, 1, way, y=y) + plate((-far, z + 0.5), (-far - 5, z + 0.5 + up_), 6, 1, way, y=y) + plate((-far - 5, z + 1.5 + up_), (2.4, z + g.chute), 6, 1, way, y=y) for y in (-23, 23))
-        if g.dent:
-            back += plate((1, g.pad), (g.dent + 1, g.pad + 12), 40, 2, tape + ' mass="0.001"')
-        latch = f'<body name="latch"><joint name="latch" type="slide" axis="1 0 0"/>{heavy}{box(-8, g.gate + 0.6, -hy, hy, -bz - 4, -bz - 2.6)}</body>' if g.latched else ''
         weight = f'<body name="plate"><joint name="plate" type="slide" axis="1 0 0"/><joint name="rock" type="hinge" axis="0 1 0" pos="{3*MM} 0 {g.rocks*MM}" limited="true" range="{-g.tilts} {g.tilts}" damping="0.0003" solreflimit="{4*self.timestep} 1"/>{back}</body>'
         ox, oz = P(g.floor, g.at)
         lean = math.radians(g.at - 90)
-        feeder = f'<body pos="{ox*MM} 0 {oz*MM}" euler="0 {-lean} 0">{"".join(hopper)}{lip}{lifter}{roller}{nip}{latch}{weight}</body>'
+        feeder = f'<body pos="{ox*MM} 0 {oz*MM}" euler="0 {-lean} 0">{"".join(hopper)}{lip}{lifter}{roller}{nip}{weight}</body>'
         # the tray: r down its slope (to the left), t up from it, from the edge where the casing ends
         b, (ex, ez) = math.radians(g.slope), P(r + 0.3, g.edge)
         self.frame = np.array([ex, ez]), np.array([-math.cos(b), -math.sin(b)]), np.array([-math.sin(b), math.cos(b)])
@@ -339,7 +351,7 @@ class WheelRig:
         lean = math.radians(g.at - 90)
         zd, xd = np.array([math.cos(math.radians(g.at)), math.sin(math.radians(g.at))]), np.array([math.sin(math.radians(g.at)), -math.cos(math.radians(g.at))])
         plan, gets, start = self.plan(rng)
-        ahead = 1.0 + rng.random()                                      # slots, before the first one comes by that can have a pin: see pindrum.py
+        ahead = 1.0 + rng.random() if self.ahead is None else self.ahead
         base = g.at + g.aim - (start + 0.5) * g.step - ahead * g.step    # so that the middle of slot (start - j) is `aim` before the gate when u = j
         x, piles = g.eaves[0] + 0.2, [0.0] * g.slots
         for k, t in enumerate(thick):
@@ -360,7 +372,7 @@ class WheelRig:
         path = self.turned(gets)
         u = np.maximum.accumulate(path) * g.slots - ahead
         wheel = np.radians(base) + path * TAU
-        spin = u * TAU / g.arcs
+        spin = u * TAU
         lifter = (self.lifted(u, gets) * (g.lift + g.behind) - g.behind + self.bends) / (g.pivot[1] - g.axle)    # radians: at the height of the roller it is `lift`
         most = path.max()
         turn = int(np.argmax(path >= most - 1e-9))
@@ -369,7 +381,6 @@ class WheelRig:
         named = {name: joint(name) for name in ("wheel", "roller", "puller", "shutter")}
         _, sv = joint("shoe")
         _, gv = joint("lip")
-        lq, lv = joint("latch") if g.latched else (None, None)                                         # under the gate while the lid is open: the lid, when it closes, pushes it away
         series = {"wheel": wheel, "roller": spin, "puller": spin * g.roller * g.faster / g.puller, "shutter": shut}
         pq, pv = joint("plate")
         fq, fv = joint("lifter")
@@ -392,8 +403,6 @@ class WheelRig:
                 for name, (q, v) in named.items():
                     one, two = at_(series[name], i), at_(series[name], i + 1)
                     sim.qpos[q], sim.qvel[v] = one, (two - one) / dt
-                if g.latched:
-                    sim.qpos[lq], sim.qvel[lv] = -2.0 * MM * min(max((sim.time - self.WAIT + 0.15) / 0.05, 0), 1), 0
                 sim.qfrc_applied[sv], sim.qfrc_applied[gv] = self.pinch, -self.press
                 sim.qfrc_applied[fv] = self.brace                       # the spring pushes them out, as far as the lever lets them
                 most_, then = at_(lifter, i), at_(lifter, i + 1)
