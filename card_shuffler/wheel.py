@@ -55,30 +55,45 @@ class Wheel:
     aim: float = -10.0            # further from the pile that is in the slot already, but at -12 a card with 2 mm of bow meets the other wall.  When the roller takes hold of a card, the middle of its slot is so many degrees before the gate
     lift: float = 1.4              # a pin under the lever: the guard strips beside the roller come forward so far and hold the deck off the rubber
     pivot: tuple = (-10.0, 26.0)   # x, z: the strips hang on a shaft there
+    foot: float = -0.8             # and they end so low: any lower, and they would hit the lip when they come forward
     latched: bool = False          # something closes the gate while the deck is dropped in
     swap: tuple = (0.55, 0.90)     # of a round of the rubber: then they move
     # the shutter and the tray
     edge: float = -90.0
     door: float = 88.0             # degrees, how far the shutter opens: it has to stop before it comes to the feeder
-    wedge: float = 22.0            # degrees: there the casing begins thin.  The cards lie on the shutter, further out, when the wheel takes them back over that edge
+    opens: float = 86.0            # and it goes back so far: any further, and it would run into the feeder
     bands: tuple = ((-36, -24), (-6, 6), (24, 36))     # mm along the axle: here puller and shoe have their rubber; between them fingers of the casing
     lead: float = 8.0              # behind the gate the fingers begin with a slope: so far out.  A card's tail that still sticks out slides in under it
     near: float = 1.1              # and so many degrees behind the card's path
+    over: float = 3.3              # mm: the cards' outer edges ride on rails, and the teeth of the fins reach past them by so much.  No card can slip under a fin
+    rails: tuple = (41.0, 46.7)    # mm along the axle, on both sides: two rails that stand still, on the right and on the left ...
+    ribs: tuple = (11.0, 19.0)     # ... and two on the shutter, further in: it can go behind the others
     comb: float = 3.0              # they reach so far inside the tips of the fins, which have notches there: no card can lie down over a fin
     calm_by: tuple = (8.0, 16.0, 24.0)      # degrees behind the gate: from the first to the second they are deepest, at the third they are back
     ready_by: tuple = (50.0, 24.0)          # and before the gate: from the first to the second they come in, so that cards that lie loose are down when they pass it
     shy: float = 1.5               # but there only so far inside the tips: a card pressed on the hub jumps when it is let go
     tooth: float = 0.6             # before the gate they end in a tooth beside the card's path, so far behind its back: no card can touch the puller from below
-    ramp: float = 1.7              # the shutter lies outside the casing, so the casing comes in by so much at the bottom, over 30 degrees
     slope: float = 28.0
     gap: float = 64.0
     deep: float = 42.0
     roll: float = 88.0             # the tray can roll away so far
-    up: float = 45.0
+    up: float = 95.0               # mm: its far wall is so high above the edge where the cards come out: a card that is thrown does not fly over
 
     @property
     def step(self) -> float:
         return 360.0 / self.slots
+
+    @property
+    def rail(self) -> float:
+        """The radius that the cards' outer edges ride on."""
+        return self.rim - self.tip - self.over
+
+    @property
+    def tracks(self) -> tuple:
+        """(radius, degrees) along the rail on the right, the one on the left, and the ribs of the closed shutter.  They begin and end a little further out."""
+        R, end = self.rail, 360 + self.edge
+        return (((R, self.edge), (R, 6.0), (R + 2.5, 20.0)), ((R + 2.5, 95.5), (R, 105.0), (R, end - self.door + 4), (R + 1, end - self.door + 9)),
+                ((R + 1, end - self.door), (R, end - self.door + 5), (R, end + 3), (R + 1, end + 8)))
 
     @property
     def part(self) -> float:
@@ -198,12 +213,22 @@ class WheelRig:
         k = 1000 * self.foam / 0.0023
         pad = f'solref="{-k} {-2*self.dull*k**0.5}" solimp="0.95 0.99 0.0001" friction="{self.cover} 0.001 0.0001" priority="1"'
         fins += f'<geom type="cylinder" size="{g.hub*MM} {(hy+1.2)*MM}" euler="{math.pi/2} 0 0" {pad}/>'
-        fins += "".join(f'<geom type="cylinder" size="{g.rim*MM} {MM}" pos="0 {s*(hy+2.2)*MM} 0" euler="{math.pi/2} 0 0"/>' for s in (-1, 1))
+        fins += "".join(f'<geom type="cylinder" size="{low_*MM} {MM}" pos="0 {s*(hy+2.2)*MM} 0" euler="{math.pi/2} 0 0"/>' for s in (-1, 1))
         wheel = f'<body name="wheel"><joint name="wheel" type="hinge" axis="0 -1 0"/>{heavy}{fins}</body>'
-        # the casing: from the gate round the right side to the bottom.  The shutter covers the rest
-        r = g.rim + 0.7
-        low, high, on = g.edge, g.at - 8.0, 360 + g.edge - g.door      # the casing: from the bottom round the right side to the gate, and from the gate to the shutter
-        casing = arc(r, low + 30, high, hy + 4, 2, 32) + arc(r, g.at + 6, on - g.wedge, hy + 4, 1.6, 10)
+        # the cards' outer edges ride on two rails, near their corners.  The teeth of the fins reach further out than the rails: no card can slip under a fin
+        r, R = g.rim + 0.7, g.rail
+
+        def track(points, y, half, t=2.0):
+            p = []
+            for (r0, a0), (r1, a1) in zip(points, points[1:]):
+                m = max(1, math.ceil(abs(a1 - a0) / 5))
+                p += [P(r0 + (r1 - r0) * i / m + t / 2, a0 + (a1 - a0) * i / m) for i in range(m)]
+            p.append(P(points[-1][0] + t / 2, points[-1][1]))
+            return "".join(plate(u, v, half, t, y=y) for u, v in zip(p, p[1:]))
+        (y0, y1), (y2, y3) = g.rails, g.ribs
+        casing = "".join(track(path, s * (y0 + y1) / 2, (y1 - y0) / 2) for s in (-1, 1) for path in g.tracks[:2])
+        casing += arc(r, 18.5, g.at - 8, hy + 1, 2, 9) + arc(r, g.at + 6, 95, hy + 1, 1.6, 4)      # beside the gate there is a wall between the fingers
+        shutter = "".join(track(g.tracks[2], s * (y2 + y3) / 2, (y3 - y2) / 2) for s in (-1, 1)) + arc(r + 0.3, 360 + g.edge - g.door, 360 + g.edge, hy + 4, 1.5, 24)
         ends = [-hy - 4, *itertools.chain(*g.bands), hy + 4]
         fingers = []
         for y0, y1 in zip([ends[0]] + [e + 1 for e in ends[2::2]], [e - 1 for e in ends[1:-1:2]] + [ends[-1]]):        # the fingers
@@ -216,10 +241,7 @@ class WheelRig:
             shy = g.rim - 0.5 - g.shy + 0.7
             before = [P(r + 0.8, g.at - g.ready_by[0]), *(P(shy + 0.12 * (i % 4 > 0), a0 + (a1 - a0) * i / 4) for i in range(5))]
             casing += "".join(plate(p, q, half, 1.4, y=y) for some in (path, before) for p, q in zip(some, some[1:]))
-        for start, over in ((low, 30), (on, -g.wedge)):
-            ramp = [P(r + 1 + (g.ramp - 0.3) * (1 - i / 8), start + over * i / 8) for i in range(9)]
-            casing += "".join(plate(p, q, hy + 4, 2) for p, q in zip(ramp, ramp[1:]))
-        shutter = f'<body name="shutter"><joint name="shutter" type="hinge" axis="0 -1 0"/>{heavy}{arc(r + g.ramp, on, 360 + low, hy + 4, 1.5, 24)}</body>'
+        shutter = f'<body name="shutter"><joint name="shutter" type="hinge" axis="0 -1 0"/>{heavy}{shutter}</body>'
         # the feeder
         tape = f'friction="{g.slick} 0.001 0.0001" priority="1"'
         top, long, (bx, bz) = W + 6, g.bay + 12, g.bevel
@@ -230,7 +252,7 @@ class WheelRig:
                + box(g.gate, g.gate + 1, -hy - 1, hy + 1, -bz - g.nose - g.lip, -bz - g.nose, f'friction="{g.holds} 0.001 0.0001" priority="1"') + (box(g.gate, g.gate + 1, -hy - 1, hy + 1, -bz - g.nose, -bz, tape) if g.nose else '') + plate((g.gate + q[0], -bz + q[1]), (g.gate + bx + q[0], q[1]), hy + 1, 1, tape if g.taped else '') + '</body>')
         y = g.grip / 2 + 1.5
         side = (hy + 1 - y) / 2                                         # the guard on both sides of the roller, and a slope down to there that begins behind the hollow: a ledge would catch a foot
-        strips = "".join(box(-1.7, 0, *sorted((s * y, s * (hy + 1))), -2.2 - bz, g.low, tape) + plate((-0.85, g.low), (-g.hollow - 2.35, g.low + 18), side, 1.7, tape, y=s * (y + side)) for s in (-1, 1))
+        strips = "".join(box(-1.7, 0, *sorted((s * y, s * (hy + 1))), g.foot, g.low, tape) + plate((-0.85, g.low), (-g.hollow - 2.35, g.low + 18), side, 1.7, tape, y=s * (y + side)) for s in (-1, 1))
         lifter = f'<body name="lifter"><joint name="lifter" type="hinge" axis="0 -1 0" pos="{g.pivot[0]*MM} 0 {g.pivot[1]*MM}"/>{heavy}{strips}</body>'
         hopper += [box(-1.7, 0, -hy - 1, hy + 1, g.high, top, tape), box(-g.hollow - 1.7, -g.hollow, -hy - 1, hy + 1, g.axle + g.roller + 1, g.high - 8, tape),
                    plate((-0.85, g.high + 0.3), (-g.hollow - 0.85, g.high - 8.3), hy + 1, 1.7, tape)]
@@ -264,7 +286,7 @@ class WheelRig:
         lean = math.radians(g.at - 90)
         feeder = f'<body pos="{ox*MM} 0 {oz*MM}" euler="0 {-lean} 0">{"".join(hopper)}{lip}{lifter}{roller}{nip}{latch}{weight}</body>'
         # the tray: r down its slope (to the left), t up from it, from the edge where the casing ends
-        b, (ex, ez) = math.radians(g.slope), P(r + g.ramp, g.edge)
+        b, (ex, ez) = math.radians(g.slope), P(r + 0.3, g.edge)
         self.frame = np.array([ex, ez]), np.array([-math.cos(b), -math.sin(b)]), np.array([-math.sin(b), math.cos(b)])
         at = lambda u, t: tuple(self.frame[0] + self.frame[1] * u + self.frame[2] * t)      # noqa: E731
         spring = 0.0023 * 9.81 * math.sin(b) / (a.card_t * MM)
@@ -322,7 +344,7 @@ class WheelRig:
         lifter = self.lifted(u, gets) * g.lift / (g.pivot[1] - g.axle)    # radians: at the height of the roller it is `lift`
         most = path.max()
         turn = int(np.argmax(path >= most - 1e-9))
-        shut = np.where(np.arange(len(path)) <= turn, np.minimum(path * 360 - (0 if self.already else g.door), 0), np.maximum(np.minimum((path - most) * 360 + (math.degrees(wheel[turn]) - 360 - g.edge) % g.step, 0), -g.door))   # it clicks onto the next fin
+        shut = np.where(np.arange(len(path)) <= turn, np.minimum(path * 360 - (0 if self.already else g.opens), 0), np.maximum(np.minimum((path - most) * 360 + (math.degrees(wheel[turn]) - 360 - g.edge) % g.step, 0), -g.opens))   # it clicks onto the next fin
         shut = np.radians(shut)
         named = {name: joint(name) for name in ("wheel", "roller", "puller", "shutter", "lifter")}
         _, sv = joint("shoe")
