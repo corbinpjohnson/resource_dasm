@@ -3838,7 +3838,7 @@ class TestTheGliderOnPaper:
         """With a straight slot the hopper swings like a pendulum: over all four piles it is at the same distance from the middle."""
         there = lambda g: [round(abs(g.place(math.radians(a))), 1) for a in (45, 135)]             # noqa: E731
         inner, outer = there(self.G)
-        straight = there(Glider(wave=(0.0, 0.0)))
+        straight = there(Glider(wave=()))
         assert inner < straight[0] == straight[1] < outer
 
     # room
@@ -3879,8 +3879,8 @@ class TestTheHandAtItsCrank:
 
     @staticmethod
     @functools.lru_cache
-    def turned(turns=10, g=None, **how):
-        rig = GliderRig(hand=Turn(**how), **({"g": g} if g else {}))
+    def turned(turns=10, g=None, rails=GliderRig.rails, **how):
+        rig = GliderRig(hand=Turn(**how), rails=rails, **({"g": g} if g else {}))
         way = rig.turned(turns, 40.0)
         return way, rig.pushed, rig.timestep
 
@@ -3889,10 +3889,22 @@ class TestTheHandAtItsCrank:
         way, _, dt = self.turned(20, deal=deal)
         assert 18 / ((np.searchsorted(way, 19) - np.searchsorted(way, 1)) * dt) == pytest.approx(deal, rel=0.03)
 
-    def test_it_never_has_to_push_hard(self):
-        """The weight of a full mug is 5 N."""
+    def test_it_has_to_push_a_little_and_at_no_time_very_hard(self):
+        """The weight of a full mug is 5 N.  Hardest is the moment when the hopper turns round."""
         _, push, _ = self.turned()
-        assert push.mean() < 7 and np.percentile(np.abs(push), 99.9) < 20
+        assert push.mean() < 7 and np.abs(push).max() < 30
+
+    def test_smooth_tape_on_the_rails_makes_it_easier(self):
+        assert np.abs(self.turned(rails=0.1)[1]).max() < 0.8 * np.abs(self.turned()[1]).max()
+
+    def test_the_slot_is_never_steep_or_the_hopper_would_lock_on_rough_rails(self):
+        """Where the slot of the post slopes, it presses the hopper up or down on its rails.  With a slope of 2 and a friction of 0.4 that holds the hopper fast, and the hand pushes in vain.
+        The physics engine did not show it: there the hopper is moved, whatever force it takes."""
+        ours, steep = Glider(), Glider(sway=43.0, wave=(19.0, -35.0), aim=11.3, knob=(44.0, 45.0))
+        slope = lambda g: max(abs(g.leans(c)) for c in np.linspace(-1, 1, 201))                   # noqa: E731
+        assert slope(ours) < 1.45 < 1.95 < slope(steep)
+        needs = lambda g: len(self.turned(g=g, rails=0.4)[0]) * self.turned(g=g, rails=0.4)[2]    # noqa: E731
+        assert needs(ours) < 5.5 < 10 < needs(steep)                        # seconds for ten turns
 
     def test_with_the_knob_opposite_the_pin_the_hand_would_have_to_go_twice_as_far(self):
         """The knob rides on the gliding hopper: ahead of the pin, its circle and the gliding cancel out in part."""
@@ -4000,7 +4012,7 @@ class TestTheGlidersParts:
 
     def test_every_screw_has_something_to_hold_on_to(self, glider_solids):
         import glider_print as P
-        assert len(P.screws()) <= 40
+        assert len(P.screws()) <= 36                                        # so many has the crank machine
         for what, (x, z), side, parts, long in P.screws():
             around = P.rod(3.6, -200, 200, x, z).cut(P.rod(1.7, -201, 201, x, z))
             assert (what, sum(v.Volume() for n in parts for v in glider_solids[n].intersect(around).vals()) > 60) == (what, True)

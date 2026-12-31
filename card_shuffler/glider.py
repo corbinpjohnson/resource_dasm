@@ -34,25 +34,28 @@ KEPT = Path(__file__).with_name("glider_pins.json")
 @dataclass(frozen=True)
 class Glider(Wheel):
     slots: int = 4                 # so many cards in a turn of the crank, each on another pile.  Two piles stand in each of two wide slots
-    bay: float = 93.5              # the plate goes back so far: a deck of 140 cards, and a little room for the hand
-    outer: float = 69.0            # mm: the outer walls stand so far from the middle one ...
-    half_at: float = 32.0          # ... and the upper edges of the low ones between two piles ...
-    half_foot: float = 35.5        # ... and their lower edges.  They lean like the cards of the inner piles, whose feet need more room than their tops
-    sway: float = 43.0             # mm: the pin of the crank disc runs so far from its axle
-    wave: tuple = (19.0, 35.0)     # mm: the slot that guides the pin is not straight but a flat S (`swerve`).  So the hopper is slower while a card drops on an inner pile, and stays at the right distance from the middle wall.  And it is still fast enough when it lets go of an outer card, so that the card tips outwards
-    knob: tuple = (44.0, 45.0)     # mm from the axle of the disc; degrees ahead of the pin.  There the hand has to push least, and most evenly: see `Turn`
+    bay: float = 92.3              # the plate goes back so far: a deck of 140 cards, and a little room for the hand
+    outer: float = 71.0            # mm: the outer walls stand so far from the middle one ...
+    half_at: float = 31.9          # ... and the upper edges of the low ones between two piles ...
+    half_foot: float = 35.3        # ... and their lower edges.  They lean like the cards of the inner piles, whose feet need more room than their tops
+    sway: float = 44.8             # mm: the pin of the crank disc runs so far from its axle
+    wave: tuple = (21.0, -23.1, -33.5, 22.5)   # mm: the slot that guides the pin is not straight but a flat S (`swerve`).  So the hopper is slower while a card drops on an inner pile, and stays at the right distance from the middle wall.  And it is still fast enough when it lets go of an outer card, so that the card tips outwards
+    knob: tuple = (44.0, 38.5)     # mm from the axle of the disc; degrees ahead of the pin.  There the hand has to push least, and most evenly: see `Turn`
     heavy: float = 0.29            # kg: the hopper with all that rides on it, but no cards
     swap: tuple = (0.5, 0.6, 0.74, 0.92)       # of a round of the rubber: from the first to the second the strips go back, from the third to the fourth they come out.  So a pin and its lever do it (pindrum.py)
-    aim: float = 11.3              # degrees of the disc: the roller takes hold of a card so long before the hopper is over the middle of a slot
+    aim: float = 15.0              # degrees of the disc: the roller takes hold of a card so long before the hopper is over the middle of a slot
     faster: float = 60 / 11 * 6.6 / 18  # the puller's surface, compared with the roller's: teeth and radii
     puller: float = 6.6
     under: float = -18.4           # the top of the comb, below the floor of the hopper
-    floor_: float = -89.9          # the cards in the slots stand here
+    floor_: float = -92.3          # the cards in the slots stand here.  A bent card hops up some mm when it lands: its top must stay below the hopper, or that folds it over the wall
     rib: tuple = (3.5, 1.2, 10.0)  # mm from the wall of the slot, thick, high: two in each slot.  They stop the foot of a card, and its top goes on and leans on the wall
     ridge: float = 66.0            # mm high: a low wall in the middle of each slot, between its two piles.  Without it a bent card, or the first one, falls over to the other side and lies across the slot
-    half: float = 1.2              # mm: its thickness
-    crown: float = 71.0            # the machine ends so high: its guard ...
-    chute: float = 3.0             # ... and the roof of the plate
+    half: float = 1.2              # mm: its thickness ...
+    edge: tuple = (12.0, 0.5)      # mm: ... but the uppermost part is only so thick.  To the left and to the right of it cards come down, and the foot of a bent one swings to the side
+    roof: tuple = (6.0, 67.8, 0.8)
+    eaves: tuple = (3.3, 67.8)
+    crown: float = 69.2            # the machine ends so high: its guard ...
+    chute: float = 1.4             # ... and the roof of the plate
     rocks: float = 33.0            # the rubber bands draw the plate at this height: they pass over the big gear
     pivot: tuple = (-10.0, 30.0)   # the shaft of the strips
     side: float = 1.2
@@ -75,14 +78,21 @@ class Glider(Wheel):
         m = (self.half_at + self.half_foot) / 2
         return -m, m
 
+    def leaning(self, high) -> float:
+        """x of the middle of the low wall, so high above the floor"""
+        return self.half_foot + (self.half_at - self.half_foot) * high / self.ridge
+
     def place(self, turn):
         """x of the hopper, when the crank disc stands at `turn` (radians)"""
         return -self.sway * np.cos(turn) + self.swerve(np.sin(turn))
 
     def swerve(self, c):
         """x of the slot in the post, against a straight one.  c: from -1 at its lower end to 1 at its upper end"""
-        a, b = self.wave
-        return a * c - b * c ** 3
+        return sum(w * c ** (2 * i + 1) for i, w in enumerate(self.wave))
+
+    def leans(self, c):
+        """Its slope: so many mm to the side for each mm up.  The post pushes the pin at right angles to the slot, and so partly up or down: where the slot is steep, that presses the hopper on its rails"""
+        return sum(w * (2 * i + 1) * c ** (2 * i) for i, w in enumerate(self.wave)) / self.sway
 
     def angle(self, j: float) -> float:
         """degrees of the crank disc when the j-th place is served"""
@@ -114,6 +124,7 @@ class GliderRig(WheelRig):
     out: float = 1.0               # mm: at the height of the roller's axle a full pin pushes them so far out ...
     bends: float = 0.2             # ... less so much, because their arm bends against the deck
     drag: float = 0.10             # Nm: so much the rollers and the drum need, on average, at the crank
+    rails: float = 0.3             # friction of the hopper on the frame, and of the pin in its slot 0.2
     air: float = 1.2               # kg/m3.  A card weighs 2 g: moving flat side on it is soon braked by the air, and so its top does not bounce back from the wall (0: as if there were none)
     lift: float = 0.6              # s, the top is lifted off
     push: float = 0.8              # s, two hands push the deck together
@@ -122,26 +133,29 @@ class GliderRig(WheelRig):
 
     @cached_property
     def load(self) -> tuple:
-        """for each angle of the disc: (m/rad that the knob goes, how much there is to set in motion (kg m2) with a full and with an empty hopper, what brakes (Nm))"""
+        """for each angle of the disc: (m/rad that the knob goes; kg m2 to set in motion, with a full hopper; and with an empty one; what brakes, Nm)"""
         g, a = self.g, np.arange(self.TABLE) * TAU / self.TABLE
         slope = lambda y: (np.roll(y, -1) - np.roll(y, 1)) / (2 * TAU / self.TABLE) * MM                    # noqa: E731
         x, (r, ahead) = g.place(a), g.knob
         car, hand = slope(x), np.hypot(slope(x + r * np.cos(a + math.radians(ahead))), slope(r * np.sin(a + math.radians(ahead))))
         masses = [m * car ** 2 + self.hand.weight * hand ** 2 + 1e-4 for m in (g.heavy + 0.0023 * self.n, g.heavy)]                    # 1e-4: the disc, the rollers
-        slide = np.hypot(slope(g.sway * np.sin(a)), slope(g.swerve(np.sin(a))))                                         # m/rad that the pin slides in its slot ...
-        steep = slide / np.maximum(np.abs(slope(g.sway * np.sin(a))), 1e-6)                                             # ... which leans: so the post has to push harder than the hopper needs
-        jolt = np.abs((np.roll(car, -1) - np.roll(car, 1)) / (2 * TAU / self.TABLE)) * (TAU * self.hand.deal) ** 2      # m/s2, for an even turn
-        brake = self.drag + 0.25 * 1.3 * 9.81 * (g.heavy + 0.0012 * self.n) * np.abs(car) + 0.2 * (g.heavy + 0.0012 * self.n) * (jolt + 3.0) * steep * slide
+        c, m = np.sin(a), g.heavy + 0.0012 * self.n
+        lean, slide = g.leans(c), np.hypot(slope(g.sway * c), slope(g.swerve(c)))                                      # m/rad that the pin slides in its slot
+        side, rub = 0.0, 0.0                                                # N: the post pushes the hopper to the side, and the rails hold it back
+        for _ in range(25):                                                 # the harder the one, the harder the other
+            side = m * (np.roll(car, -1) - np.roll(car, 1)) / (2 * TAU / self.TABLE) * (TAU * self.hand.deal) ** 2 + rub * np.sign(car)
+            rub = np.minimum(self.rails * 1.3 * np.abs(m * 9.81 - lean * side), 200)                                   # 1.3: the hopper is pushed at one side, and so it stands a little askew
+        self.lifts = lean * side
+        brake = self.drag + rub * np.abs(car) + 0.2 * np.abs(side) * np.hypot(1, lean) * slide
         return hand, *masses, brake
 
     @cached_property
     def eager(self) -> float:
         """m/s: the hand wants to go so fast, and then the crank makes `deal` turns a second"""
-        h, (knob, full, empty, brake) = self.hand, (v[::4].tolist() for v in self.load)
+        h, (knob, full, _, brake) = self.hand, (v[::4].tolist() for v in self.load)
         low, high, da = 0.0, 8 * h.deal * max(knob), 4 * TAU / self.TABLE
         for _ in range(16):
-            want, e, w = (low + high) / 2, 0.0, TAU * h.deal
-            e = full[0] * w * w / 2                                         # reckoned with the energy, from angle to angle, until it repeats itself
+            want, e = (low + high) / 2, full[0] * (TAU * h.deal) ** 2 / 2   # reckoned with the energy, from angle to angle, until it repeats itself
             for _ in range(4):
                 t = 0.0
                 for k, m, b in zip(knob, full, brake):
@@ -209,7 +223,8 @@ class GliderRig(WheelRig):
         comb += [box(-L - f, L + f, s * (hy + 1.2), s * (hy + 1.2 + g.side), zf - 1, zt) for s in (-1, 1)]
         comb += [box(*sorted((x + e * g.rib[0], x + e * (g.rib[0] + g.rib[1]))), -hy - 1.2, hy + 1.2, zf - 1, zf + g.rib[2]) for i, x in enumerate(g.walls) for e in (-1, 1) if (i, e) not in ((0, -1), (2, 1))]
         if g.ridge:
-            comb += [slab((s * g.half_foot, zf), (s * g.half_at, zf + g.ridge), hy + 1.2, g.half) for s in (-1, 1)]
+            low, neck, top = ((g.leaning(h), zf + h) for h in (0.0, g.ridge - g.edge[0], g.ridge))
+            comb += [slab((s * a_[0], a_[1]), (s * b_[0], b_[1]), hy + 1.2, thick_) for s in (-1, 1) for a_, b_, thick_ in ((low, neck, g.half), (neck, top, g.edge[1]))]
         tray = [box(-L - 6, L + 6, -hy - 6, hy + 6, zf - 20, zf, pad)]
         ends = "".join(f'<body name="end{s}"><joint name="end{s}" type="slide" axis="1 0 0"/>{heavy}{box(*sorted((s*(L+f+0.3), s*(L+f+4))), -hy-1, hy+1, zf+0.3, zf+55)}</body>' for s in (-1, 1))
         below, y_ = [], [((y0 + y1) / 2, (y1 - y0) / 2) for y0, y1 in g.fingers]

@@ -53,19 +53,19 @@ SOLE = G.sole[0]                   # the hopper's lowest face over the slots
 COMB = G.under                     # the top of the slots
 FELT = G.floor_                    # the cards stand here, on foam ...
 FOAM = 2.0                         # ... so thick
-FLOOR = 1.2                        # the tray's floor
+FLOOR = 1.0                        # the tray's floor
 TABLE = FELT - FOAM - FLOOR
 
 # ------------------------------------------------------------- the axles, (x, z)
 ROLLER = (G.poke - G.roller, G.axle)
 PULLER = (CARD + G.room + G.puller, G.nip)
 STRIPS = G.pivot
-M = 0.8                            # module of the drum's gears
+M = 0.76                           # module of the drum's gears
 QUICK, BIG, SMALL = 0.779, 60, 11    # module and teeth: roller -> puller
 COG, DISC_TEETH, PINION = 0.985, 104, 26        # module and teeth: crank disc -> roller, four cards for one turn
 TOMBOLA = Drum(notches=5, pins=11, slim=9, r=11.0, deep=5.0, wide=6.4, pin=5.0, mass=0.0003, feel=0.0, sway=G.sway, wave=G.wave, speed=1.7)
-DRUM_TEETH, DRIVE, IDLER = 55, 11, 12           # module 0.8: roller -> two idlers -> drum, one round for five cards.  Two, so that the drum turns against the roller
-DRUM_X = -22.0
+DRUM_TEETH, DRIVE, IDLER = 55, 11, 12           # roller -> two idlers -> drum, one round for five cards.  Two, so that the drum turns against the roller
+DRUM_X = -24.0
 
 
 def _above(a, dist, x) -> tuple:
@@ -90,7 +90,7 @@ HAND, LEAD = G.knob                # mm: the knob, from the middle of the disc; 
 REAR = G.bay + 3.0                      # x, the end of the cheeks
 LEFT = -44.0                       # and their front, at the bottom
 STEP = 2.5                         # mm: at the back the plate drops so far, and stays there until one lifts it
-GUIDES, HALF = (15.1, 61.0), (1.9, 2.9)         # z: the plate's guides run in slots of the cheeks; half their height
+GUIDES, HALF = (15.1, 58.0), (1.9, 2.9)         # z: the plate's guides run in slots of the cheeks; half their height
 AHEAD = (13.0, 20.0)               # mm: they reach so far forward beside the deck.  The upper ones are long, so that the plate cannot tilt by more than 0.02
 PULL = 33.0                        # z: here the rubber bands draw the plate
 SPOOL = 15.0                       # they go round spools of this radius, which turn on the axle of the drum
@@ -112,7 +112,7 @@ def _tie(x, z, r=3.4):
     return rod(r, -y, y, x, z).cut(rod(PILOT / 2, -y - 1, -y + 11, x, z)).cut(rod(PILOT / 2, y - 11, y + 1, x, z))
 
 
-TIES = {"guard": ((-6.6, 67.6), (-6.4, 7.4)), "floor": ((62.0, -5.4), (89.0, -5.4)), "front": ((LEFT + 4.0, 9.0),), "sole_left": ((-30.0, -13.0),), "sole_right": ((26.0, -13.2), (44.0, -13.2))}
+TIES = {"guard": ((-6.6, CROWN - 3.4), (-6.4, 7.4)), "floor": ((62.0, -5.4), (89.0, -5.4)), "front": ((LEFT + 4.0, 9.0),), "sole_left": ((-30.0, -13.0),), "sole_right": ((26.0, -13.2), (44.0, -13.2))}
 
 
 def _outline() -> list:
@@ -126,12 +126,14 @@ def cheek(s):
     w = _prism_y(_outline(), *y)
     for z, h, far in zip(GUIDES, HALF, AHEAD):
         w = w.cut(_box(-far - 1.5, REAR + 1, -99, 99, z - h - 0.2, z + h + 0.2)).cut(_box(G.bay - far - 1.0, REAR + 1, -99, 99, z - h - 0.2 - STEP, z))
-    w = w.cut(_box(24, G.bay - 26, -99, 99, 37, 53)).cut(_box(REAR - 0.01, REAR + 9, -99, 99, -99, 99))
+    w = w.cut(_box(24, G.bay - 26, -99, 99, 36.5, 50)).cut(_box(REAR - 0.01, REAR + 9, -99, 99, -99, 99))
     for z, h in zip(GUIDES, HALF):                                          # the slots end in a wall, and there the two halves of the cheek hold together
-        w = w.union(_box(REAR - 0.3, REAR + 1.6, *y, z - h - 4 - STEP, z + h + 4))
+        w = w.union(_box(REAR - 0.3, REAR + 1.3, *y, z - h - 4 - STEP, z + h + 4))
     w = w.cut(rod(5.3, -99, 99, *ROLLER)).cut(rod(ROD / 2 + 0.15, -99, 99, *PULLER)).cut(rod(3.2, -99, 99, *STRIPS))
     for c in itertools.chain(*TIES.values()):
         w = w.cut(screw(c, s * FACE, s))
+    (x, z), end = anchor(s), NEAR1[1] if s > 0 else FAR2[1]
+    w = w.union(rod(2.4, *span(s, FACE - 0.1, end), x, z)).union(_cone(*((2.4, 3.6) if s > 0 else (3.6, 2.4)), *span(s, end - 1.2, end), x, z))        # a peg for the rubber band
     if s > 0:
         w = w.union(rod(BOSS, FACE - 0.1, NEAR2[1] - 1.7, *DISC))           # the disc turns on it
         for c in _cap_holes():
@@ -162,7 +164,7 @@ RAIL = -8.0                        # z: on this edge
 
 
 def _cap_holes() -> list:
-    return [(DISC[0] + 8.5 * math.cos(a), DISC[1] + 8.5 * math.sin(a)) for a in (math.radians(90 + 120 * i) for i in range(3))]
+    return [(DISC[0] + 8.5 * math.cos(a), DISC[1] + 8.5 * math.sin(a)) for a in (math.radians(90 + 180 * i) for i in range(2))]
 
 
 def cap():
@@ -323,7 +325,7 @@ def guard():
     low = G.axle + G.roller + 1.6
     w = _prism_y([(0, G.eaves[1]), (0, G.high), (-G.hollow, G.high - 8), (-G.hollow, low), (back, low), (back, CROWN), (0, CROWN)], -y, y)
     for s in (-1, 1):
-        w = w.union(_prism_y([(-1, G.eaves[1]), (G.eaves[0], G.eaves[1]), (G.eaves[0], CROWN - 2.0), (1.6, CROWN), (-1, CROWN)], *span(s, TABS[1] + 1, y)))
+        w = w.union(_prism_y([(-1, G.eaves[1]), (G.eaves[0], G.eaves[1]), (G.eaves[0], G.eaves[1] + 0.4), (1.6, CROWN), (-1, CROWN)], *span(s, TABS[1] + 1, y)))
         w = w.cut(_box(-99, 99, *span(s, TABS[0] - 1, TABS[1] + 1), G.roof[1] - 0.3, 99))
         w = w.union(_prism_y([(0, G.foot), (0, G.low), (-G.hollow, G.low + G.steep * G.hollow / (G.hollow + 1.5)), (-G.hollow, low + 1), (back, low + 1), (back, G.low + G.steep), (-1.7, G.low), (-1.7, G.foot)], *span(s, G.corner, y)))
     for (x, z), y0 in zip(TIES["guard"], (TABS[1] + 1, 34.0)):
@@ -342,7 +344,7 @@ def strips():
     """Two strips beside the roller, on one shaft.  A light rubber band holds them back, in line with the guard: the gate is open.
     A full pin in the drum pushes the foot of their arm: then they come forward, hold the deck off the rubber, and close the gate."""
     x, z = STRIPS
-    w = rod(4.5, -CHEEK + 0.3, CHEEK - 0.3, x, z).union(rod(3.0, -FACE + 0.1, FACE - 0.1, x, z))
+    w = rod(4.3, -CHEEK + 0.3, CHEEK - 0.3, x, z).union(rod(3.0, -FACE + 0.1, FACE - 0.1, x, z))
     face = lambda h: -(G.hollow + 1.5) * (h - G.low) / G.steep              # noqa: E731
     for s in (-1, 1):
         shape = [(0, G.foot), (0, G.low), (face(20.0), 20.0), (x + 4.4, z), (x, z + 4), (x - 3, z - 3), (-3.6, 9), (-1.8, G.low), (-1.8, G.foot)]
@@ -467,7 +469,7 @@ def crank_arm(turn=90.0):
 
 def knob(turn=90.0):
     y0 = ARM[1] + 0.3
-    w = rod(7.5, y0, KNOB - 4).union(_cone(7.5, 10, KNOB - 6, KNOB - 3.5)).union(rod(10, KNOB - 3.5, KNOB)).cut(rod(SCREW / 2 + 0.15, 0, 99)).cut(rod(3.4, KNOB - 5, 99))
+    w = rod(7.5, y0, KNOB - 4).union(_cone(7.5, 8.6, KNOB - 5, KNOB - 3.5)).union(rod(8.6, KNOB - 3.5, KNOB)).cut(rod(SCREW / 2 + 0.15, 0, 99)).cut(rod(3.4, KNOB - 5, 99))
     c = _along(turn + LEAD, HAND)
     return w.translate((c[0], 0, c[1]))
 
@@ -481,7 +483,7 @@ def _along(turn, r) -> tuple:
 def drum():
     """Five notches, and eleven loose pins that tumble in it.  Its gear is outside the far cheek; a wall of the guard closes it."""
     g, y0, y1 = TOMBOLA, -CHEEK + 0.3, COVER[0] - 0.3
-    w = ring(g.r, g.r + g.deep + 1.3, y0, y1).union(rod(g.r + g.deep + 1.3, y0, y0 + 1.6)).union(rod(8.0, -FACE - 0.15, y0 + 0.1)).union(hexagon(9.0, -FAR1[1], -FACE))
+    w = ring(g.r, g.r + g.deep + 1.0, y0, y1).union(rod(g.r + g.deep + 1.0, y0, y0 + 1.6)).union(rod(8.0, -FACE - 0.15, y0 + 0.1)).union(hexagon(9.0, -FAR1[1], -FACE))
     for i in range(g.notches):
         w = w.cut(_box(g.r - 1, g.r + g.deep, y0 + 1.6, 99, -g.wide / 2, g.wide / 2).rotate((0, 0, 0), Y, -72 * i))
     a, b = _groove(0.5)
@@ -539,7 +541,7 @@ def plate(x=0.0):
         z0 = GUIDES[1] - HALF[1]
         w = w.union(_box(-0.9, 2.6, *span(s, FACE - 0.2, outer), z0, GUIDES[1] + HALF[1] - 0.6))
         inner = NEAR1[0] + 0.1 if s > 0 else FAR2[0]
-        w = w.union(_box(-3.4, 2.6, *span(s, inner, outer), PULL - 1.2, GUIDES[1])).cut(_box(-9, 9, *span(s, inner + 0.6, 99), PULL + 0.9, PULL + 2.7))
+        w = w.union(_box(-3.4, 2.6, *span(s, inner, outer), PULL - 1.2, GUIDES[1])).cut(_box(-9, 9, *span(s, inner + 0.6, 99), PULL, PULL + 2.0))
     w = w.union(_box(0, 2.6, -15.5, 15.5, top - 1, CROWN))
     far, z, up_ = G.roof
     for s in (-1, 1):                                                       # the roof over the last cards, so that they do not creep up
@@ -548,17 +550,17 @@ def plate(x=0.0):
 
 
 def anchor(s) -> tuple:
-    """Where the rubber band ends: on a screw in the cheek."""
-    return REAR - 6.0, 66.6
+    """Where the rubber band ends: on a peg of the cheek."""
+    return REAR - 6.0, CROWN - 4.4
 
 
 def band(s, plate_=0.0, drop=0.0):
-    """A rubber band: from a screw at the back, round the spool in front, to the arm of the plate."""
+    """A rubber band: from a peg at the back, round the spool in front, to the arm of the plate."""
     a, b = (NEAR1 if s > 0 else FAR2)
-    y = span(s, a + 0.8, b - 0.8)
+    y, (x, z) = span(s, a + 0.8, b - 0.8), anchor(s)
     r = SPOOL - 0.9
     turn = ring(r - 0.6, r + 0.6, *y).translate((DRUM[0], 0, DRUM[1])).cut(_box(DRUM[0], 99, -99, 99, -99, 99))
-    return turn.union(plank((DRUM[0], DRUM[1] + r), anchor(s), 0.6, *y)).union(plank((DRUM[0], DRUM[1] - r), (plate_ - 1.0, PULL + 1.8 - drop), 0.6, *y))
+    return turn.union(plank((DRUM[0], DRUM[1] + r), (x - 3.4, z), 0.6, *y)).union(plank((DRUM[0], DRUM[1] - r), (plate_ - 1.0, PULL + 1.0 - drop), 0.6, *y))
 
 
 # ------------------------------------------------------------- the frame
@@ -579,8 +581,9 @@ def frame():
     for a, b in ((-SIDE + 4.2, -G.half_foot - 4), (-G.half_at + 4, -10), (10, G.half_at - 4), (SIDE + 5.8, WALLS[2] - 4)):
         w = w.cut(_box(a, b, 0, 99, TABLE + 9, BAR))
     for s in (-1, 1):                                                       # a low wall in the middle of each slot, thicker at its foot
-        t, (x, z), (x1_, z1) = G.half / 2, low_wall(s, 0.4), low_wall(s, G.ridge)
-        w = w.union(_prism_y([(x - t, z), (x + t, z), (x1_ + t, z1 - 1), (x1_ + 0.2, z1), (x1_ - 0.2, z1), (x1_ - t, z1 - 1)], -SLOT + 1.0, y0 + 0.1))
+        thin, (x, z), (xn, zn), (xt, zt) = G.edge[1], low_wall(s, 0.4), low_wall(s, G.ridge - G.edge[0]), low_wall(s, G.ridge)
+        t, e = G.half / 2, thin / 2                                         # its uppermost part is one line of plastic wide: more room for the feet of bent cards
+        w = w.union(_prism_y([(x - t, z), (x + t, z), (xn + t, zn - 1), (xn + e, zn), (xt + e, zt), (xt - e, zt), (xn - e, zn), (xn - t, zn - 1)], -SLOT + 1.0, y0 + 0.1))
     w = w.cut(_box(HOOKS[0] - REACH - 7, x1 + 1, y1 - 1.6, 99, *GROOVE))
     for x in WALLS:
         side = 1 if x < 0 else -1
@@ -600,7 +603,7 @@ def frame():
 
 def low_wall(s, high) -> tuple:
     """(x, z) of the middle of a low wall, so high above the tray's floor.  It leans like the cards beside it."""
-    return s * (G.half_foot + (G.half_at - G.half_foot) * high / G.ridge), FELT + high
+    return s * G.leaning(high), FELT + high
 
 
 def _far_screws(x) -> tuple:
@@ -625,7 +628,7 @@ def far_side():
 
 DOOR = G.outer + 2.0
 TONGUE_SCREWS = ((-3.6, -84.0), (3.6, -84.0))
-POST_SCREWS = ((DISC[0] - 7, -84.0), (DISC[0] + 7, -84.0), (DISC[0] - 7, -46.0), (DISC[0] + 7, -46.0))
+POST_SCREWS = ((DISC[0] - 7, -84.0), (DISC[0] + 7, -84.0), (DISC[0], -46.0))
 
 
 def tongue():
@@ -747,7 +750,6 @@ def screws() -> list:
     out += [("tongue", c, 1, ("frame", "tongue"), 12) for c in TONGUE_SCREWS] + [("post", c, 1, ("frame", "post"), 10) for c in POST_SCREWS]                         # their heads are inside
     out += [("cap", c, 1, ("cap", "cheek_near"), 10) for c in _cap_holes()]
     out += [("roller", ROLLER, 1, ("roller",), 10), ("near spool", DRUM, 1, ("cheek_near",), 8), ("drum", DRUM, -1, ("drum",), 10), *[("idler", c, -1, ("cheek_far",), 6) for c in IDLES]]
-    out += [("rubber band", anchor(s), s, (f"cheek_{end}",), 6) for s, end in ((-1, "far"), (1, "near"))]
     return out + [("crank arm", (DISC[0], DISC[1] + G.sway), 1, ("crank_arm", "disc"), 12), ("knob", _along(90 + LEAD, HAND), 1, ("crank_arm",), 16)]
 
 
