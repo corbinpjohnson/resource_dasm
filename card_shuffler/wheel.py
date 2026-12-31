@@ -65,6 +65,7 @@ class Wheel:
     tilts: float = 0.02            # radians, so far.  At 0.03 bent cards go wrong: its guides must not have more play than that
     roof: tuple = (6.0, 67.8, 1.5)  # mm: the plate reaches so far forward over the last cards, so high, and its front edge is so much higher.  Whenever the strips push the deck's foot back, those cards would creep up a little
     chute: float = 22.0            # its top is a slope, so high at the back: a card that lands on it slides into the hopper
+    crown: float = 93.0            # and the guard ends so high
     slick: float = 0.15            # the tape they are covered with
     cork: float = 0.35             # friction of the pad on the plate, across from the roller: more than two sleeves have, less than the rubber.  Otherwise the last card goes along with the one before
     ease: float = 10.0             # mm, the rubber begins with a ramp
@@ -281,7 +282,7 @@ class WheelRig:
         hopper.append(foot(g.corner, hy + 1))
         lifter = (f'<body name="lifter"><joint name="lifter" type="hinge" axis="0 -1 0" pos="{g.pivot[0]*MM} 0 {g.pivot[1]*MM}" limited="true" solreflimit="{4*self.timestep} 1" range="{-g.ledge/(g.pivot[1]-g.axle)} {g.lift/(g.pivot[1]-g.axle)}" damping="0.0002"/>'
                   f'<inertial pos="{-4*MM} 0 {12*MM}" mass="0.012" diaginertia="5e-6 5e-6 5e-6"/>{strips}</body>')
-        hopper += [box(-1.7, 0, -hy - 1, hy + 1, g.high, g.eaves[1], tape), box(-1.7, g.eaves[0], -hy - 1, hy + 1, g.eaves[1], top + 20, tape), box(-g.hollow - 1.7, -g.hollow, -hy - 1, hy + 1, g.axle + g.roller + 1, g.high - 8, tape),
+        hopper += [box(-1.7, 0, -hy - 1, hy + 1, g.high, g.eaves[1], tape), box(-1.7, g.eaves[0], -hy - 1, hy + 1, g.eaves[1], g.crown, tape), box(-g.hollow - 1.7, -g.hollow, -hy - 1, hy + 1, g.axle + g.roller + 1, g.high - 8, tape),
                    slab((-0.85, g.high + 0.3), (-g.hollow - 0.85, g.high - 8.3), hy + 1, 1.7, tape)]
         hopper += [box(-3, long, s * (hy + 0.7), s * (hy + 3.7), over, top) for s in (-1, 1)]
         hopper += below

@@ -18,13 +18,18 @@ class Glider(Wheel):
     bays: int = 2                  # wide slots; in each of them stand two piles
     slots: int = 0                 # = 2 * bays: so many cards in a turn of the crank
     sway: float = 46.0             # mm: the pin of the crank disc runs so far from its axle, and the hopper glides so far to both sides
-    aim: float = 34.0              # degrees of the disc: the roller takes hold of a card so long before the hopper is over the middle of a slot
-    faster: float = 2.0            # the puller
+    swap: tuple = (0.5, 0.6, 0.74, 0.92)       # of a round of the rubber: from the first to the second the strips go back, from the third to the fourth they come out.  So a pin and its lever do it (pindrum.py)
+    aim: float = 30.0              # degrees of the disc: the roller takes hold of a card so long before the hopper is over the middle of a slot
+    faster: float = 58 / 11 * 6.6 / 18  # the puller's surface, compared with the roller's: teeth and radii
     puller: float = 6.6
     under: float = -18.4           # the top of the comb, below the floor of the hopper
     floor_: float = -88.0          # the cards in the slots stand here
     rib: tuple = (5.0, 1.2, 10.0)  # mm from the wall of the slot, thick, high: two in each slot.  They stop the foot of a card, and its top goes on and leans on the wall
     ridge: float = 0.0             # mm high: a low wall along the middle of the floor of each slot.  The foot of a card cannot run away over it, so a card in an empty slot does not lie down
+    crown: float = 73.0            # the machine ends so high: its guard ...
+    chute: float = 5.0             # ... and the roof of the plate
+    rocks: float = 33.0            # the rubber bands draw the plate at this height: they pass over the big gear
+    pivot: tuple = (-10.0, 30.0)   # the shaft of the strips
     side: float = 1.2
     bevel_: float = 2.5            # mm: the edges of the slit slope up to the card by 45 degrees: a card that still stands a little high is pushed down, not wedged
     more: float = 0.0              # mm: the two walls inside the comb stand so much further out than the middle between two slots.  There the hopper is slow, and the cards need less room
@@ -54,6 +59,7 @@ class Glider(Wheel):
 class Turn:
     deal: float = 2.1              # turns a second
     pull: float = 10.0
+    halts: tuple = ()              # ((turns, back), ...): when it has turned so far it stops, and turns back so far before it goes on
 
 
 @dataclass
@@ -61,19 +67,41 @@ class GliderRig(WheelRig):
     g: Glider = Glider()
     hand: Turn = Turn()
     pinch: float = 12.0
-    chance: float = 0.85
+    cover: float = 0.5             # friction of the tray's floor: foam rubber.  On a slick floor the foot of the first card may slide across the slot, and the pile then leans over the whole slot
+    chance: float = 0.82           # 9 of the 11 pins in the drum are slim: they give a card
+    spare: int = 5                 # places that go by after the last card
+    brace: float = 0.03            # Nm: a light spring holds the strips open.  Only a full pin shuts them, by a lever, and it does not depend on any spring
+    out: float = 1.0               # mm: at the height of the roller's axle a full pin pushes them so far out ...
+    bends: float = 0.2             # ... less so much, because their arm bends against the deck
     lift: float = 0.6              # s, the top is lifted off
     push: float = 0.8              # s, two hands push the deck together
 
     def turned(self, end: float) -> np.ndarray:
         """the crank's way, step by step: from rest to rest over `end` turns"""
-        dt, h = self.timestep, self.hand
-        x, v, out = 0.0, 0.0, []
-        while end - x > 1e-7:
-            v = min(h.deal, v + h.pull * dt, math.sqrt(2 * h.pull * (end - x)) + 1e-3)
-            x = min(x + v * dt, end)
-            out.append(x)
+        dt, h, out = self.timestep, self.hand, []
+
+        def to(goal):
+            at, x, v = out[-1] if out else 0.0, 0.0, 0.0
+            far, way = abs(goal - at), math.copysign(1, goal - at)
+            while far - x > 1e-7:
+                v = min(h.deal, v + h.pull * dt, math.sqrt(2 * h.pull * (far - x)) + 1e-3)
+                x = min(x + v * dt, far)
+                out.append(at + way * x)
+        for turns, back in h.halts:
+            if turns < end:
+                to(turns)
+                to(turns - back)
+        to(end)
         return np.array(out)
+
+    def lifted(self, u, gets) -> np.ndarray:
+        """1: a full pin holds the strips out; 0: they are back.  u: places gone by; a place that gets no card (gets[j] is False) has a full pin."""
+        a, b, c, d = self.g.swap
+        full = np.array([True, *(not x for x in gets), True, True])          # and before the first place the gate is shut
+        j = np.clip(np.floor(u).astype(int), -1, len(gets) - 1)
+        smooth = lambda x: x * x * (3 - 2 * x)                          # noqa: E731
+        this, next_ = 1 - smooth(np.clip((u - j - a) / (b - a), 0, 1)), smooth(np.clip((u - j - c) / (d - c), 0, 1))
+        return np.maximum(np.where(full[j + 1], this, 0.0), np.where(full[j + 2], next_, 0.0))
 
     def pile(self, j: int) -> tuple:
         """(slot, 1: its right half or -1: its left) of the pile that is served when the disc is at the j-th place"""
@@ -106,7 +134,7 @@ class GliderRig(WheelRig):
         if b:
             below += [slab((right + b, z0 + t / 2), (right, z0 + t / 2 + b), hy + 1, t, tape), slab((left - b, z0 + t / 2), (left, z0 + t / 2 + b), hy + 1, t, tape)]
         for y, half in y_:                                              # funnels between the bands of the puller, down to the slit
-            below += [slab((back + 0.4, z0 + t + b), (back + 0.4, tip), half, 0.8, y=y), slab((-1.0, z0 + t + b), (-1.0, tip + 6), half, 0.8, y=y)]
+            below += [slab((back + 0.4, z0 + t + b), (back + 0.4, tip), half, 0.8, y=y), slab((-1.0, z0 + t + b), (-1.0, tip + 3.2), half, 0.8, y=y)]
         cards = "".join(a._card(i, t) for i, t in enumerate(thick))
         return a.world("0 0 -9.81", f'<body name="comb"><joint name="comb" type="slide" axis="1 0 0"/>{heavy}{"".join(comb)}</body>'
                        f'<body name="tray"><joint name="tray" type="slide" axis="1 0 0"/><joint name="down" type="slide" axis="0 0 1"/>{heavy}{"".join(tray)}{ends}</body>'
@@ -160,7 +188,7 @@ class GliderRig(WheelRig):
         self.car = car
         acc = np.gradient(np.gradient(car, dt), dt) if len(car) > 2 else np.zeros_like(car)
         spin = u * TAU
-        lifter = np.maximum(self.lifted(u, gets) * (g.lift + g.behind) - g.behind + self.bends, -g.ledge) / (g.pivot[1] - g.axle)
+        lifter = (self.lifted(u, gets) * (self.out + 0.4) - 0.4 - self.bends) / (g.pivot[1] - g.axle)            # with no full pin it does not touch them
         _, sv = joint("shoe")
         _, gv = joint("lip")
         series = {"comb": -car * MM, "tray": -car * MM, "roller": spin, "puller": spin * g.roller * g.faster / g.puller}
@@ -182,7 +210,7 @@ class GliderRig(WheelRig):
             q = sim.qpos[adr[:, None] + np.arange(7)].copy() if middle is None else np.hstack([sim.xpos[middle], sim.xquat[middle]])
             q[:, :3] /= MM
             return q
-        while sim.time < end:
+        while sim.time < end and not (self.only and len(out) >= self.only):
             for _ in range(chunk):
                 t = sim.time
                 i = int(round((t - self.WAIT) / dt))
@@ -196,10 +224,10 @@ class GliderRig(WheelRig):
                 for s, (q, v) in ends.items():
                     sim.qpos[q], sim.qvel[v] = -s * shove(t), -s * (shove(t + dt) - shove(t)) / dt
                 sim.qfrc_applied[sv], sim.qfrc_applied[gv] = self.pinch, -self.press
-                sim.qfrc_applied[fv] = self.brace
-                most_, then = at_(lifter, i), at_(lifter, i + 1)
-                if sim.qpos[fq] > most_:
-                    sim.qpos[fq], sim.qvel[fv] = most_, min(sim.qvel[fv], (then - most_) / dt)
+                sim.qfrc_applied[fv] = -self.brace
+                least, then = at_(lifter, i), at_(lifter, i + 1)
+                if sim.qpos[fq] < least:
+                    sim.qpos[fq], sim.qvel[fv] = least, max(sim.qvel[fv], (then - least) / dt)
                 hold = back if t < self.HOLD else back - self.close * (t - self.HOLD)
                 sim.qfrc_applied[pv] = -self.band - self.stretch * sim.qpos[pq] / MM
                 if sim.qpos[pq] < hold * MM and hold > 0:
