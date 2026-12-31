@@ -4010,12 +4010,38 @@ class TestTheGlidersParts:
         """So they are printed fast.  How long a slicer reckons for it is in the README; that is too slow for a test."""
         assert sum(p.many * p.solid.val().Volume() for name, p in glider_pieces.items() if name != "lip_double") / 1000 < 350            # cm3
 
-    def test_every_screw_has_something_to_hold_on_to(self, glider_solids):
+    # the screws
+    def test_it_needs_no_more_screws_than_the_crank_machine(self):
         import glider_print as P
-        assert len(P.screws()) <= 36                                        # so many has the crank machine
-        for what, (x, z), side, parts, long in P.screws():
-            around = P.rod(3.6, -200, 200, x, z).cut(P.rod(1.7, -201, 201, x, z))
-            assert (what, sum(v.Volume() for n in parts for v in glider_solids[n].intersect(around).vals()) > 60) == (what, True)
+        assert len(P.screws()) == 36
+
+    def test_every_screw_bites_deep_enough(self, glider_solids):
+        """Three threads of a screw of 3 mm at least, four for those that carry something."""
+        import glider_print as P
+        for one in P.screws():
+            y = P.span(one.side, one.head, one.head - one.long) if one.what != "post" else (one.head, one.head + one.long)
+            thread = P.rod(1.7, *y, *one.at).cut(P.rod(1.3, -200, 200, *one.at))
+            deep = sum(v.Volume() for v in glider_solids[one.parts[1]].intersect(thread).vals()) / (math.pi * (1.7 ** 2 - 1.3 ** 2))
+            assert (one.what, deep > (2.0 if one.what == "idler" else 4.0)) == (one.what, True)
+
+    @pytest.mark.parametrize("crank", [0, 120, 240])
+    def test_no_screw_is_too_long(self, glider_solids, crank):
+        """Its point neither reaches another part nor the bottom of its own hole.  Three did, before this test was there: one stopped the shoe, one the puller, one the pins."""
+        import glider_print as P
+        at_rest = P.moved(glider_solids | P.driven(), plate_=30.0)
+        now = P.moved(glider_solids | P.driven(), crank=crank, plate_=30.0)
+        for i, one in enumerate(P.screws()):
+            others = {n: s for n, s in now.items() if n not in one.parts and not n.startswith(("pin", "screw", "band"))}
+            assert (one.what, P.clashes(others | {"it": now[f"screw{i}"]}, of=("it",))) == (one.what, [])
+            if crank == 0:
+                core = at_rest[f"screw{i}"].intersect(P.rod(1.0, *((-200, -one.head + 1.5) if one.side < 0 else (one.head + 1.5, 200) if one.what == "post" else (-200, one.head - 1.5)),
+                                                            one.at[0] + (0 if one.parts[0] in ("frame", "far_side") else float(self.G.place(math.pi / 2))), one.at[1]))
+                assert (one.what, P.clashes({n: at_rest[n] for n in one.parts} | {"it": core}, of=("it",))) == (one.what, [])
+
+    def test_no_screw_comes_out_where_the_cards_are(self):
+        import glider_print as P
+        room = P._box(0, self.G.bay, -P.CHEEK, P.CHEEK, 0, 70)
+        assert P.clashes(P.driven() | {"room": room}, least=0.0, of=("room",)) == []
 
     # put together
     @pytest.mark.parametrize("now", [dict(), *[dict(crank=a, plate_=30.0) for a in (60, 120, 180, 240, 300)], dict(plate_=Glider().bay, drop=2.0), dict(out=60.0, plate_=30.0), dict(shut=2.5, plate_=30.0)],
@@ -4043,17 +4069,18 @@ class TestTheGlidersParts:
         steps, there = P.assembly(), set()
         for step in steps:
             there |= set(step.to) | set(step.pieces)
-        assert set(glider_solids) - there == {"band_near", "band_far"}      # they come last
+        assert there == set(glider_solids)
+        assert set(steps[-1].to) == there - {"band_near", "band_far"}       # they come last
 
     def test_a_screwdriver_reaches_every_screw(self, glider_solids):
         """As soon as the parts are there that it holds together."""
         import glider_print as P
         found, steps = P.moved(glider_solids, plate_=P.ARMS), P.assembly()
-        for what, parts, way in P.drivers():
-            step = next(s for s in steps if set(parts) <= {*s.to, *s.pieces})
+        for one, way in P.drivers():
+            step = next(s for s in steps if set(one.parts) <= {*s.to, *s.pieces})
             here = {n: found[n] for n in (*step.to, *step.pieces) if not n.startswith("pin")}
-            here["driver"] = way.translate((float(self.G.place(math.pi / 2)) if parts[0] in P.HOPPER else 0, 0, 0))
-            assert (what, P.clashes(here, of=("driver",))) == (what, [])
+            here["driver"] = way.translate((float(self.G.place(math.pi / 2)) if one.parts[0] in P.HOPPER else 0, 0, 0))
+            assert (one.what, P.clashes(here, of=("driver",))) == (one.what, [])
 
     def test_a_foot_that_is_wider_than_its_window_comes_in_through_a_slot(self, glider_pieces):
         """The strips feel the pins with the foot of an arm.  Its stem is in a window of the guard; without the slot the two could never be put together."""

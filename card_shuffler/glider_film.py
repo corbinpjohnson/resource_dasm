@@ -44,10 +44,10 @@ def placed(now: dict) -> dict:
         t = about("y", -math.radians(deg))
         c = np.array([about_[0], 0, about_[1]])
         return {n: at(c - t @ c + car, t) for n in names}
-    out = {n: at(car) for n in P.HOPPER}
-    out |= turned(("disc", "crank_arm", "knob"), P.DISC, now["crank"]) | turned(("roller", "tread", "big_gear"), P.ROLLER, r) | turned(("puller_gear", "rod", "sleeves"), P.PULLER, -r * P.BIG / P.SMALL)
+    out = {n: at(car) for n in (*P.HOPPER, *P.held(P.HOPPER))}
+    out |= turned(("disc", "crank_arm", "knob", *P.held(("disc", "crank_arm"))), P.DISC, now["crank"]) | turned(("roller", "tread", "big_gear", *P.held(("roller",))), P.ROLLER, r) | turned(("puller_gear", "rod", "sleeves"), P.PULLER, -r * P.BIG / P.SMALL)
     out |= turned(("idler0",), P.IDLES[0], -r * P.DRIVE / P.IDLER) | turned(("idler1",), P.IDLES[1], r * P.DRIVE / P.IDLER) | turned(("strips",), P.STRIPS, now.get("strips", 0.0))
-    out |= turned(("drum", "drum_gear", *(f"pin{i}" for i in range(P.TOMBOLA.notches))), P.DRUM, -r * P.DRIVE / P.DRUM_TEETH)
+    out |= turned(("drum", "drum_gear", *(f"pin{i}" for i in range(P.TOMBOLA.notches)), *P.held(("drum",))), P.DRUM, -r * P.DRIVE / P.DRUM_TEETH)
     out["plate"] = at(car + (now.get("plate", 0.0), 0, -now.get("drop", 0.0)))
     out["tray"] = at((0, -now.get("tray", 0.0), 0))
     return out
