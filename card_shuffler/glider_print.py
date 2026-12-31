@@ -11,19 +11,23 @@ From the near side to the far one, at every height, the parts lie in layers besi
     knob | crank arm | post | crank disc | gear and rubber band | near cheek |  cards  | far cheek | drum gears | rubber band
 
 Usage:  python glider_print.py DIR           writes one STL for each piece, lying as it is printed
+        python glider_print.py --pins        turns the drum in the physics engine, some thousand notches, and keeps the pins in glider_pins.json
 """
 from __future__ import annotations
 
 import itertools
 import math
+import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import cadquery as cq
+import numpy as np
 
 from car5_print import Piece
-from glider import Glider
-from pindrum import Drum
+from glider import KEPT, Glider
+from pindrum import Drum, run, turned
 from shuttle import _box, _prism_y
 from wheel_print import HY, PILOT, ROD, SCREW, X, Y, _cone, _upright, at, bite, clashes, gear, hexagon, plank, ring, rod, screw
 
@@ -55,9 +59,10 @@ TABLE = FELT - FOAM - FLOOR
 ROLLER = (G.poke - G.roller, G.axle)
 PULLER = (CARD + G.room + G.puller, G.nip)
 STRIPS = G.pivot
-M, BIG, SMALL = 0.8, 58, 11        # module and teeth: roller -> puller
-DISC_TEETH, PINION = 104, 26       # module 1: crank disc -> roller, four cards for one turn
-TOMBOLA = Drum(notches=5, pins=11, slim=9, r=11.0, deep=5.0, wide=6.4, pin=5.0, mass=0.0003, feel=0.0, sway=G.sway, speed=1.7)
+M = 0.8                            # module of the drum's gears
+QUICK, BIG, SMALL = 0.7, 69, 10    # module and teeth: roller -> puller
+COG, DISC_TEETH, PINION = 0.985, 104, 26        # module and teeth: crank disc -> roller, four cards for one turn
+TOMBOLA = Drum(notches=5, pins=11, slim=9, r=11.0, deep=5.0, wide=6.4, pin=5.0, mass=0.0003, feel=0.0, sway=G.sway, wave=G.wave, speed=1.7)
 DRUM_TEETH, DRIVE, IDLER = 55, 11, 12           # module 0.8: roller -> two idlers -> drum, one round for five cards.  Two, so that the drum turns against the roller
 DRUM_X = -22.0
 
@@ -70,17 +75,18 @@ def _above(a, dist, x) -> tuple:
 DRUM = _above(ROLLER, M * (DRIVE / 2 + 2 * IDLER + DRUM_TEETH / 2), DRUM_X)
 IDLES = tuple(tuple(a + (b - a) * d / math.dist(ROLLER, DRUM) for a, b in zip(ROLLER, DRUM)) for d in (M * (DRIVE + IDLER) / 2, M * (DRIVE + 3 * IDLER) / 2))
 DISC_Z = 17.0
-DISC = (ROLLER[0] + math.sqrt(((DISC_TEETH + PINION) / 2) ** 2 - (DISC_Z - ROLLER[1]) ** 2), DISC_Z)
+DISC = (ROLLER[0] + math.sqrt((COG * (DISC_TEETH + PINION) / 2) ** 2 - (DISC_Z - ROLLER[1]) ** 2), DISC_Z)
 BEAT = ((90 + G.aim) / 90 - 0.5) % 1       # with the pin on top, as it is drawn: so far is the roller in its round (u in glider.py).  At 0 its rubber begins to push
 START = 360 * (1 - BEAT)           # degrees: there its rubber begins
 SHUT = 2.2                         # degrees: so far a full pin turns the strips.  At the roller they then stand 1 mm in front of the guard
 DWELL = (-0.2, 0.42)               # u: for a place that gets no card they are out from here to there.  The rubber could push a card from 0 to about 0.3
 CLOSED = sum(DWELL) / 2
 NOTCH = TOMBOLA.feel + 360 / TOMBOLA.notches * ((BEAT - CLOSED) % 1)          # degrees: a notch of the drum, as it is drawn
+REACH = float(max(G.place(math.radians(a)) for a in range(360)))              # mm: so far the hopper glides to both sides
 HAND = G.sway / 2                  # the knob, from the middle of the disc: so the hand goes round a plain circle
 
 # ------------------------------------------------------------- the hopper
-REAR = 99.0                        # x, the end of the cheeks
+REAR = G.bay + 3.0                      # x, the end of the cheeks
 LEFT = -44.0                       # and their front, at the bottom
 STEP = 2.5                         # mm: at the back the plate drops so far, and stays there until one lifts it
 GUIDES, HALF = (15.1, 61.0), (1.9, 2.9)         # z: the plate's guides run in slots of the cheeks; half their height
@@ -121,7 +127,7 @@ def cheek(s):
         w = w.cut(_box(-far - 1.5, REAR + 1, -99, 99, z - h - 0.2, z + h + 0.2)).cut(_box(G.bay - far - 1.0, REAR + 1, -99, 99, z - h - 0.2 - STEP, z))
     w = w.cut(_box(24, G.bay - 26, -99, 99, 37, 53)).cut(_box(REAR - 0.01, REAR + 9, -99, 99, -99, 99))
     for z, h in zip(GUIDES, HALF):                                          # the slots end in a wall, and there the two halves of the cheek hold together
-        w = w.union(_box(REAR - 0.3, REAR + 2.4, *y, z - h - 4 - STEP, z + h + 4))
+        w = w.union(_box(REAR - 0.3, REAR + 1.6, *y, z - h - 4 - STEP, z + h + 4))
     w = w.cut(rod(5.3, -99, 99, *ROLLER)).cut(rod(ROD / 2 + 0.15, -99, 99, *PULLER)).cut(rod(3.2, -99, 99, *STRIPS))
     for c in itertools.chain(*TIES.values()):
         w = w.cut(screw(c, s * FACE, s))
@@ -375,6 +381,13 @@ def _window(y):
     return rod(3.6, *sorted((y[0] - 1, y[1] + 1)), *stem)
 
 
+def tombola(**other) -> Drum:
+    """The drum for the physics engine, with the foot of the strips in it as it is drawn here."""
+    rel = lambda q: (q[0] - DRUM[0], q[1] - DRUM[1])                         # noqa: E731
+    stem = rel(_on(TOMBOLA.r - 5.2, TOMBOLA.feel))
+    return replace(TOMBOLA, foot=tuple(rel(q) for q in _foot()), shaft=rel(STRIPS), stem=(*stem, 2.0), timestep=5e-5, **other)
+
+
 def _on(r, deg) -> tuple:
     x, z = at(r, deg)
     return DRUM[0] + x, DRUM[1] + z
@@ -403,8 +416,8 @@ def _mate(a, b) -> float:
 
 
 def big_gear():
-    """On the near end of the roller: 58 small teeth drive the puller, and 26 larger ones are driven by the crank disc."""
-    w = gear(M, BIG, *NEAR1, shift=-0.35, turn=_mate(ROLLER, PULLER) + 180 / BIG).union(gear(1, PINION, NEAR1[1] - 0.1, NEAR2[1], shift=0.0, turn=_mate(ROLLER, DISC)))
+    """On the near end of the roller: 69 small teeth drive the puller, and 26 larger ones are driven by the crank disc."""
+    w = gear(QUICK, BIG, *NEAR1, shift=-0.4, turn=_mate(ROLLER, PULLER) + 180 / BIG).union(gear(COG, PINION, NEAR1[1] - 0.1, NEAR2[1], shift=0.0, turn=_mate(ROLLER, DISC)))
     w = w.cut(_turned(hexagon(8.15, 0, 99), START))
     for i in range(6):
         w = w.cut(rod(4.0, 0, NEAR1[1] + 0.01, *at(17.5, 60 * i + 30)))
@@ -412,13 +425,13 @@ def big_gear():
 
 
 def puller_gear():
-    return gear(M, SMALL, *NEAR1, shift=0.35, turn=_mate(PULLER, ROLLER)).cut(rod(ROD / 2 + 0.05, 0, 99)).translate((PULLER[0], 0, PULLER[1]))
+    return gear(QUICK, SMALL, *NEAR1, shift=0.4, turn=_mate(PULLER, ROLLER)).cut(rod(ROD / 2 + 0.05, 0, 99)).translate((PULLER[0], 0, PULLER[1]))
 
 
 def disc(turn=90.0):
     """The crank disc.  Its pin stands `sway` from the middle, and runs up and down in the post: so the hopper glides.  `turn`: degrees of the pin."""
     y0, y1 = NEAR2
-    w = gear(1, DISC_TEETH, y0, y1, shift=0.0, turn=_mate(DISC, ROLLER) + 180 / DISC_TEETH - 90)
+    w = gear(COG, DISC_TEETH, y0, y1, shift=0.0, turn=_mate(DISC, ROLLER) + 180 / DISC_TEETH - 90)
     r = G.sway
     w = w.cut(rod(BOSS + 0.15, 0, 99)).cut(rod(BOSS + 4.3, y1 - 1.75, 99))
     windows = ring(27.8, 40.0, y0 - 1, y1 + 1)
@@ -546,22 +559,25 @@ def band(s, plate_=0.0, drop=0.0):
 
 
 # ------------------------------------------------------------- the frame
-WALLS = (-70.2, 70.2, 122.0)       # x: the cross walls (the middle of each), and the foot on the right
+WALLS = (-75.2, 75.2, 122.0)       # x: the cross walls (the middle of each), and the foot on the right
 BAR = -31.0                        # z: below it the frame's near side has windows
 GROOVE = (-26.6, -23.4)            # z: in this groove the hooks run
 NEAR = (48.7, 50.6)                # y, the near side
 FAR = (FACE + 0.3, FACE + 3.3)     # and the far one
-ENDS = (-75.0, 126.0)              # x
+ENDS = (-79.4, 126.0)              # x
 
 
 def frame():
     """The near side, with three cross walls.  The hopper's near cheek glides on its upper edge.  Printed on its outer face."""
     (x0, x1), (y0, y1) = ENDS, NEAR
-    w = _box(x0, x1, y0, y1, TABLE, -21.0)
-    w = w.union(_prism_x([(SLOT, -27.2), (SLOT, COMB), (FACE + 0.05, COMB), (FACE + 0.05, -19.3), (y1, -21.0), (y1, -27.2)], x0, x1))
-    for a, b in ((-66, -10), (10, 32), (76, 118)):
+    w = _box(x0, x1, y0, y1, TABLE, -21.2)
+    w = w.union(_prism_x([(SLOT, -27.2), (SLOT, COMB), (FACE + 0.05, COMB), (FACE + 0.05, -21.2), (y1, -21.2), (y1, -27.2)], x0, x1))
+    for a, b in ((-71, -HALVES[1] - 4), (-HALVES[1] + 4, -10), (10, HALVES[1] - 4), (81, 118)):
         w = w.cut(_box(a, b, 0, 99, TABLE + 9, BAR))
-    w = w.cut(_box(HOOKS[0] - G.sway - 7, x1 + 1, y1 - 1.6, 99, *GROOVE))
+    for x in HALVES:                                                        # a low wall in the middle of each slot, thicker at its foot
+        t = G.half / 2
+        w = w.union(_prism_y([(x - t, FELT + 0.4), (x + t, FELT + 0.4), (x + t, FELT + G.ridge - 1), (x + 0.2, FELT + G.ridge), (x - 0.2, FELT + G.ridge), (x - t, FELT + G.ridge - 1)], -SLOT + 1.0, y0 + 0.1))
+    w = w.cut(_box(HOOKS[0] - REACH - 7, x1 + 1, y1 - 1.6, 99, *GROOVE))
     for x in WALLS:
         side = 1 if x < 0 else -1
         lean = 0 if x < 100 else -30.0
@@ -591,14 +607,15 @@ def _loft_post(x, z):
 def far_side():
     """The other side: a doorway for the tray.  The far cheek rides on the beam over it.  Printed flat."""
     (x0, x1), y = ENDS, span(-1, *FAR)
-    w = _box(x0, x1, *y, COMB + 0.2, RAIL).union(_box(x0, -DOOR, *y, TABLE, RAIL)).union(_box(DOOR, 76.0, *y, TABLE, RAIL)).union(_box(119, x1, *y, TABLE, RAIL))
+    w = _box(x0, x1, *y, COMB + 0.2, RAIL).union(_box(x0, -DOOR, *y, TABLE, RAIL)).union(_box(DOOR, 81.0, *y, TABLE, RAIL)).union(_box(119, x1, *y, TABLE, RAIL))
     for x in WALLS:
         for z in _far_screws(x):
             w = w.cut(screw((x, z), -FAR[1], -1))
     return w
 
 
-DOOR = 67.0
+DOOR = 72.0
+HALVES = G.halves                  # x: the low walls in the slots
 TONGUE_SCREWS = ((-3.6, -84.0), (3.6, -84.0))
 POST_SCREWS = ((DISC[0] - 7, -84.0), (DISC[0] + 7, -84.0), (DISC[0] - 7, -46.0), (DISC[0] + 7, -46.0))
 
@@ -626,19 +643,31 @@ def tray(out=0.0):
         e = _box(*span(s, x, x + 1.4), -y - 1.4, y - 0.3, z0, COMB - 0.2).cut(_box(*span(s, x - 1, x + 9), -24, 24, FELT + 14, 0))
         w = w.union(e).union(_box(*span(s, x + G.fin / 2 - r - t, x + G.fin / 2 - r), -y, y, floor_ - 0.1, FELT + high))
     w = w.cut(_box(-r - t - 0.5, r + t + 0.5, y - 1, y + 9, floor_, FELT + high + 0.8)).cut(_box(-1.0, 1.0, y - 1, y + 9, floor_, 0))
-    for a, b in ((-58, -14), (14, 58)):                                     # windows: one can see the piles
+    for m in HALVES:
+        w = w.cut(_box(m - G.half / 2 - 0.4, m + G.half / 2 + 0.4, y - 1, y + 9, floor_, 0))
+    for a, b in ((-63, -38), (-28, -14), (14, 28), (38, 63)):               # windows: one can see the piles
         w = w.cut(_box(a, b, -99, -y + 0.01, FELT + 16, -34)).cut(_box(a, b, y - 0.01, 99, FELT + 16, -40))
     w = w.union(_prism_x([(-y - 1.3, FELT + 5), (-y - 1.3, FELT + 13), (-y - 5.6, FELT + 13), (-y - 5.6, FELT + 11.5)], -30, 30))      # a grip
     return w.translate((0, -out, 0))
 
 
+def guide(z) -> float:
+    """x of the pin, when it is so far above the middle of the disc: the slot in the post is a flat S."""
+    c = z / G.sway
+    return DISC[0] - G.wave * (4 * c ** 3 - 3 * c)
+
+
 def post():
     """The pin of the crank disc runs up and down in it.  Printed on its outer face."""
     x, (y0, y1) = DISC[0], POST
-    w = _box(x - 12, x + 12, y0, y1, TABLE, DISC[1] + G.sway + PIN + 4).union(_box(x - 12, x + 12, NEAR[1], y0 + 0.1, TABLE, DISC[1] - DISC_TEETH / 2 - 2.6))
+    w = _box(x - 16, x + 16, y0, y1, TABLE, DISC[1] + G.sway + PIN + 4).union(_box(x - 12, x + 12, NEAR[1], y0 + 0.1, TABLE, DISC[1] - DISC_TEETH / 2 - 2.6))
     w = w.cut(_box(x - 7, x + 7, NEAR[1] - 1, y1 - 2.0, TABLE + 14, -52))
-    a, b = DISC[1] - G.sway, DISC[1] + G.sway
-    w = w.cut(_box(x - PIN - 0.15, x + PIN + 0.15, 0, 99, a, b)).cut(rod(PIN + 0.15, 0, 99, x, a)).cut(rod(PIN + 0.15, 0, 99, x, b))
+    way = [(guide(z), DISC[1] + z) for z in np.linspace(-G.sway, G.sway, 61)]
+    normal = lambda p, q: np.array([q[1] - p[1], p[0] - q[0]]) / math.dist(p, q) * (PIN + 0.15)                                 # noqa: E731
+    sides = [normal(way[max(i - 1, 0)], way[min(i + 1, len(way) - 1)]) for i in range(len(way))]
+    w = w.cut(_prism_y([tuple(p + n) for p, n in zip(way, sides)] + [tuple(p - n) for p, n in zip(way[::-1], sides[::-1])], 0, 99))
+    for end in (way[0], way[-1]):
+        w = w.cut(rod(PIN + 0.15, 0, 99, *end))
     for c in POST_SCREWS:
         w = w.cut(rod(PILOT / 2, NEAR[1] - 1, POST[1] - 1.0, *c))
     return w
@@ -726,14 +755,24 @@ def moved(found: dict, crank=0.0, plate_=0.0, drop=0.0, out=0.0, shut=0.0) -> di
             new[n] = band(s, plate_, drop)
     if "tray" in new:
         new["tray"] = new["tray"].translate((0, -out, 0))
-    car = G.sway * math.sin(math.radians(crank))                            # the pin stays in the post
+    car = float(G.place(math.radians(90 + crank)))                          # the pin stays in the post
     for n in HOPPER:
         if n in new:
             new[n] = new[n].translate((car, 0, 0))
     return new
 
 
-if __name__ == "__main__":
+def record(turns: float, seed: int, speed: float) -> list:
+    """The pins that come to the foot of the strips, one after the other; -1: none.  The slim ones have the numbers up to `slim`."""
+    g = tombola(speed=speed)
+    return [pin for _, _, pin in run(turned(turns, seed, g), seed, g)[0]]
+
+
+if __name__ == "__main__" and sys.argv[1] == "--pins":
+    from multiprocessing import Pool
+    with Pool() as pool:
+        KEPT.write_text(json.dumps([r[10:] for r in pool.starmap(record, [(62, s, v) for s in range(4) for v in (1.3, 1.9)])]))
+elif __name__ == "__main__":
     where = Path(sys.argv[1])
     where.mkdir(parents=True, exist_ok=True)
     for name, piece in pieces().items():

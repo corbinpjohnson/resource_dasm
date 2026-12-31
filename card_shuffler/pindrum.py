@@ -48,6 +48,7 @@ class Drum:
     friction: float = 0.3
     timestep: float = 1e-4
     sway: float = 0.0              # mm: it rides on something that shakes so far to both sides (version 7: the hopper) ...
+    wave: float = 0.0              # mm: ... not quite like a pendulum (`Glider.place`) ...
     each: int = 4                  # ... once while so many notches go by
     foot: tuple = ()               # ((x, z), ...) from the drum's axle: the lever's foot from the side, as it is with no full pin on it.  Then it is part of the model (version 7) ...
     shaft: tuple = (12.0, -19.05)  # ... it turns about this shaft ...
@@ -173,7 +174,8 @@ def run(path: np.ndarray, seed: int = 0, g: Drum = Drum(), watch_every: float = 
     out, seen, lever, every = [], [], math.radians(g.feel), max(1, round(watch_every / g.timestep))
     shaken = np.zeros(len(path))
     if g.sway:
-        way = -g.sway * MM * np.cos(path * g.notches / g.each + rng.uniform(0, TAU))
+        turn = path * g.notches / g.each + rng.uniform(0, TAU)
+        way = MM * (g.wave * np.sin(3 * turn) - g.sway * np.cos(turn))
         shaken = np.gradient(np.gradient(way, g.timestep), g.timestep)
     for t, (was, now) in enumerate(zip(path, path[1:])):
         if watch_every and t % every == 0:

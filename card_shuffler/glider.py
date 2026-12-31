@@ -1,60 +1,66 @@
 """The glider, version 7 (first model)."""
 from __future__ import annotations
 
+import json
 import math
 import random
 import sys
 from bisect import bisect_left
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 
 from dealer import MM, Dealer, Rig
 from wheel import TAU, Wheel, WheelRig, slab
 
+KEPT = Path(__file__).with_name("glider_pins.json")
+
 
 @dataclass(frozen=True)
 class Glider(Wheel):
-    bays: int = 2                  # wide slots; in each of them stand two piles
-    slots: int = 0                 # = 2 * bays: so many cards in a turn of the crank
-    sway: float = 46.0             # mm: the pin of the crank disc runs so far from its axle, and the hopper glides so far to both sides
+    slots: int = 4                 # so many cards in a turn of the crank, each on another pile.  Two piles stand in each of two wide slots
+    bay: float = 93.5              # the plate goes back so far: a deck of 140 cards, and a little room for the hand
+    outer: float = 69.0            # mm: the outer walls stand so far from the middle one ...
+    half_at: float = 31.5          # ... and the low ones between two piles
+    sway: float = 45.0             # mm: the pin of the crank disc runs so far from its axle, and the hopper glides so far to both sides
+    wave: float = 7.0              # mm: the slot that guides the pin is not straight but a flat S.  So the hopper is slower while a card drops beside the middle wall, and further out when it drops beside the outer ones
     swap: tuple = (0.5, 0.6, 0.74, 0.92)       # of a round of the rubber: from the first to the second the strips go back, from the third to the fourth they come out.  So a pin and its lever do it (pindrum.py)
-    aim: float = 34.0              # degrees of the disc: the roller takes hold of a card so long before the hopper is over the middle of a slot
-    faster: float = 58 / 11 * 6.6 / 18  # the puller's surface, compared with the roller's: teeth and radii
+    aim: float = 15.0              # degrees of the disc: the roller takes hold of a card so long before the hopper is over the middle of a slot
+    faster: float = 69 / 10 * 6.6 / 18  # the puller's surface, compared with the roller's: teeth and radii
     puller: float = 6.6
     under: float = -18.4           # the top of the comb, below the floor of the hopper
     floor_: float = -88.0          # the cards in the slots stand here
     rib: tuple = (5.0, 1.2, 10.0)  # mm from the wall of the slot, thick, high: two in each slot.  They stop the foot of a card, and its top goes on and leans on the wall
-    ridge: float = 0.0             # mm high: a low wall along the middle of the floor of each slot.  The foot of a card cannot run away over it, so a card in an empty slot does not lie down
+    ridge: float = 66.0            # mm high: a low wall in the middle of each slot, between its two piles.  Without it a bent card, or the first one, falls over to the other side and lies across the slot
+    half: float = 1.2              # mm: its thickness
     grips: tuple = ()              # (mm, friction): a rough strip so wide along the middle of the floor of each slot, on a slick floor
-    gable: float = 0.0             # mm: the floor of a slot is a flat roof, so much higher in the middle than at the walls: the feet of the cards slide to the wall and not away from it
+    gable: tuple = ()              # (mm, degrees): the floor of a slot is level so far from its walls, and then it goes up to the middle like a roof.  Steeper than friction holds a foot: so it slides to its wall, and not away from it
     crown: float = 73.0            # the machine ends so high: its guard ...
     chute: float = 5.0             # ... and the roof of the plate
     rocks: float = 33.0            # the rubber bands draw the plate at this height: they pass over the big gear
     pivot: tuple = (-10.0, 30.0)   # the shaft of the strips
     side: float = 1.2
     bevel_: float = 2.5            # mm: the edges of the slit slope up to the card by 45 degrees: a card that still stands a little high is pushed down, not wedged
-    more: float = 0.0              # mm: the two walls inside the comb stand so much further out than the middle between two slots.  There the hopper is slow, and the cards need less room
     sole: tuple = (-17.6, 1.0, 1.2)     # mm: the hopper has a smooth sole over the slots: its lower side, its thickness, and so far beside the card on both sides it ends.  Without it the puller catches the tops of the piles and throws them over
-
-    def __post_init__(self):
-        object.__setattr__(self, "slots", 2 * self.bays)
-
-    @property
-    def wide(self) -> float:
-        """of a slot: the way between two of the places where the hopper lets go of a card (the middle ones)"""
-        return {1: 40.0, 2: self.sway * math.sqrt(2), 3: self.sway * math.cos(math.radians(30))}[self.bays]
 
     @property
     def walls(self) -> tuple:
         """x of the walls of the comb"""
-        k, w = self.bays, self.wide
-        inner = [(i - k / 2) * w for i in range(1, k)]
-        return (-k * w / 2, *[x + math.copysign(self.more, x) if x else x for x in inner], k * w / 2)
+        return -self.outer, 0.0, self.outer
+
+    @property
+    def halves(self) -> tuple:
+        """x of the low walls, each in the middle of a slot"""
+        return -self.half_at, self.half_at
+
+    def place(self, turn):
+        """x of the hopper, when the crank disc stands at `turn` (radians)"""
+        return -self.sway * np.cos(turn) + self.wave * np.sin(3 * turn)
 
     def angle(self, j: float) -> float:
         """degrees of the crank disc when the j-th place is served"""
-        return (j + 0.5) * 180 / self.bays - self.aim
+        return (j + 0.5) * 90 - self.aim
 
 
 @dataclass(frozen=True)
@@ -72,6 +78,8 @@ class GliderRig(WheelRig):
     cover: float = 0.28            # friction of the tray's floor: soft foam under smooth tape.  The feet of the cards must slide a little, or the piles lean and get too wide (0.5: 140 cards do not fit)
     chance: float = 0.82           # 9 of the 11 pins in the drum are slim: they give a card
     spare: int = 5                 # places that go by after the last card
+    first: int = None              # the pile that the first place belongs to (any, if None)
+    shut_first: bool = True        # does a full pin hold the gate shut while the deck is dropped in, until the first place comes?
     brace: float = 0.03            # Nm: a light spring holds the strips open.  Only a full pin shuts them, by a lever, and it does not depend on any spring
     out: float = 1.0               # mm: at the height of the roller's axle a full pin pushes them so far out ...
     bends: float = 0.2             # ... less so much, because their arm bends against the deck
@@ -99,7 +107,7 @@ class GliderRig(WheelRig):
     def lifted(self, u, gets) -> np.ndarray:
         """1: a full pin holds the strips out; 0: they are back.  u: places gone by; a place that gets no card (gets[j] is False) has a full pin."""
         a, b, c, d = self.g.swap
-        full = np.array([True, *(not x for x in gets), True, True])          # and before the first place the gate is shut
+        full = np.array([self.shut_first, *(not x for x in gets), True, True])
         j = np.clip(np.floor(u).astype(int), -1, len(gets) - 1)
         smooth = lambda x: x * x * (3 - 2 * x)                          # noqa: E731
         this, next_ = 1 - smooth(np.clip((u - j - a) / (b - a), 0, 1)), smooth(np.clip((u - j - c) / (d - c), 0, 1))
@@ -107,9 +115,7 @@ class GliderRig(WheelRig):
 
     def pile(self, j: int) -> tuple:
         """(slot, 1: its right half or -1: its left) of the pile that is served when the disc is at the j-th place"""
-        k = self.g.bays
-        j %= 2 * k
-        return (j, 1) if j < k else (2 * k - 1 - j, -1)
+        return ((0, 1), (1, 1), (1, -1), (0, -1))[j % 4]
 
     def xml(self, thick) -> str:
         g, a = self.g, self.rig()
@@ -121,22 +127,24 @@ class GliderRig(WheelRig):
         f, zt, zf, L = g.fin / 2, g.under, g.floor_, g.walls[-1]
         comb = [box(x - f, x + f, -hy - 1.2, hy + 1.2, zf - 1, zt) for x in g.walls]
         comb += [box(-L - f, L + f, s * (hy + 1.2), s * (hy + 1.2 + g.side), zf - 1, zt) for s in (-1, 1)]
-        comb += [box(*sorted((x + e * g.rib[0], x + e * (g.rib[0] + g.rib[1]))), -hy - 1.2, hy + 1.2, zf - 1, zf + g.rib[2]) for i, x in enumerate(g.walls) for e in (-1, 1) if (i, e) not in ((0, -1), (g.bays, 1))]
+        comb += [box(*sorted((x + e * g.rib[0], x + e * (g.rib[0] + g.rib[1]))), -hy - 1.2, hy + 1.2, zf - 1, zf + g.rib[2]) for i, x in enumerate(g.walls) for e in (-1, 1) if (i, e) not in ((0, -1), (2, 1))]
         if g.ridge:
-            comb += [box((p + q) / 2 - 0.6, (p + q) / 2 + 0.6, -hy - 1.2, hy + 1.2, zf - 1, zf + g.ridge) for p, q in zip(g.walls, g.walls[1:])]
+            comb += [box(x - g.half / 2, x + g.half / 2, -hy - 1.2, hy + 1.2, zf - 1, zf + g.ridge) for x in g.halves]
         tray = [box(-L - 6, L + 6, -hy - 6, hy + 6, zf - 20, zf, pad)]
         if g.grips:
             wide, rough = g.grips
             how = pad.replace(f'friction="{self.cover} ', f'friction="{rough} ')
-            c = [(p + q) / 2 for p, q in zip(g.walls, g.walls[1:])]
+            c = g.halves
             tray = [box(u, v, -hy - 6, hy + 6, zf - 20, zf, w) for u, v, w in
                     [(-L - 6, c[0] - wide / 2, pad), *[(x - wide / 2, x + wide / 2, how) for x in c], *[(x + wide / 2, y - wide / 2, pad) for x, y in zip(c, c[1:])], (c[-1] + wide / 2, L + 6, pad)]]
         if g.gable:
-            for p, q in zip(g.walls, g.walls[1:]):
-                a0, a1, c = p + g.rib[0], q - g.rib[0], (p + q) / 2
+            for p, q, c in zip(g.walls, g.walls[1:], g.halves):
+                flat, steep = g.gable
+                a0, a1 = p + flat, q - flat
+                top = (c - a0) * math.tan(math.radians(steep))
                 for u, v in ((a0, c), (c, a1)):
-                    h = (0, g.gable) if u == a0 else (g.gable, 0)
-                    l = math.hypot(v - u, g.gable)
+                    h = (0, top) if u == a0 else (top, 0)
+                    l = math.hypot(v - u, top)
                     k_ = ((h[1] - h[0]) / l * 5, -(v - u) / l * 5)          # its axis lies 5 mm below its face
                     tray.append(slab((u + k_[0], zf + h[0] + k_[1]), (v + k_[0], zf + h[1] + k_[1]), hy + 6, 10, pad))
         ends = "".join(f'<body name="end{s}"><joint name="end{s}" type="slide" axis="1 0 0"/>{heavy}{box(*sorted((s*(L+f+0.3), s*(L+f+4))), -hy-1, hy+1, zf+0.3, zf+55)}</body>' for s in (-1, 1))
@@ -172,21 +180,22 @@ class GliderRig(WheelRig):
         off = W * (a.strips // 2) / a.strips if a.strips > 1 else 0.0
         middle = [body(f"c{k}_{a.strips//2}") for k in range(self.n)] if a.strips > 1 else None
         strips = np.array([[body(f"c{k}" + (f"_{i}" if i else "")) for i in range(a.strips)] for k in range(self.n)])
-        gets, first, n = [], rng.randrange(g.slots), 0
+        gets, first, n = [], rng.randrange(4), 0
+        self.first = first = first if self.first is None else self.first
         while n < self.n:
             hit = self.pins[len(gets)] if self.pins else rng.random() < self.chance
             gets.append(hit)
             n += hit
         self.due = due = [i for i, x in enumerate(gets) if x]
         plan = [self.pile(first + j) for j in due]
-        gets = gets + [True] * self.spare
+        self.gets = gets = gets + [True] * self.spare
         ahead = 1.0 + rng.random() if self.ahead is None else self.ahead
         L = g.walls[-1]
         x, full = g.eaves[0] + 0.2, {}
         begin = due[self.already] - 1.6 if self.already else -ahead     # with cards in the slots already: a little before the first one that is still to come
         u = begin + g.slots * self.turned((len(gets) - ahead - begin) / g.slots)
         disc = np.radians(g.angle(first + u))
-        car = -g.sway * np.cos(disc)
+        car = g.place(disc)
         car0 = float(car[0])
         for k, t in enumerate(thick):
             if k < self.already:
@@ -283,8 +292,8 @@ class GliderRig(WheelRig):
         where = []
         for k in range(len(q)):
             s = int(np.searchsorted(g.walls, x[k])) - 1
-            ok = 0 <= s < g.bays and up[k] > 0.8 and q[k, 2] < g.under - 25
-            where.append((s, 1 if 2 * x[k] > g.walls[s] + g.walls[s + 1] else -1) if ok else None)
+            ok = 0 <= s < 2 and up[k] > 0.8 and q[k, 2] < g.under - 25
+            where.append((s, 1 if x[k] > g.halves[s] else -1) if ok else None)
         return where, [float(t - g.under) for t in top]
 
     def gather(self, q, car, down) -> dict:
@@ -346,6 +355,32 @@ class Dealt:
     @property
     def high(self) -> list:
         return [k for k, p in enumerate(self.proud) if p > 0]
+
+
+# ------------------------------------------------------------- on paper
+def recorded() -> list:
+    """Runs of the drum in the physics engine: the pins that came to the strips' foot, one after the other (glider_print.py --pins)"""
+    return json.loads(KEPT.read_text())
+
+
+def passed(deck: list, gets, first: int) -> list:
+    """One pass.  gets(j): does the j-th place get a card?  first: the pile it begins with.  Then the tray is drawn out, and the four piles become one deck."""
+    piles, j = {}, 0
+    for card in deck:
+        while not gets(j):
+            j += 1
+        piles.setdefault(GliderRig().pile(first + j), []).append(card)
+        j += 1
+    return [card for (_, side), pile in sorted(piles.items()) for card in pile[::-side]]
+
+
+def shuffled(passes: int, seed: int, cards: int = 100, runs: list = None, slim: int = 9) -> list:
+    rng, deck, runs = random.Random(seed), list(range(cards)), runs or recorded()
+    for _ in range(passes):
+        run = rng.choice(runs)
+        start = rng.randrange(len(run) - 2 * cards)
+        deck = passed(deck, lambda j: run[start + j] < slim, rng.randrange(4))              # noqa: B023  a full pin: no card
+    return deck
 
 
 def line(r) -> str:
