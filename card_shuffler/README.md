@@ -17,7 +17,7 @@ not a print.
 ![section](section.png)
 ![assembly](assembly.png)
 
-**The newest and best machine here is another one: [version 6, the wheel](#the-wheel-version-6-drop-it-in-turn-turn-back-take-it).** Drop the deck in, turn a crank, take the deck.
+**The newest and best machine here is another one: [version 7, the glider](#the-glider-version-7-smaller-quicker-to-print-and-it-mixes-better).** Drop the deck in, turn a crank, take the deck: 100 sleeved cards in 15 seconds. It has never been built.
 The rest of this file tells how it got there.
 
 ## How it works
@@ -566,6 +566,147 @@ What the simulation taught:
 
     python ring.py 100 0 run.npz                    # one full deck, about two minutes
     pytest test_shuffler.py -k "TestTheRing"        # twenty seconds
+
+## The glider, version 7: smaller, quicker to print, and it mixes better
+
+[Film: glider.mp4](glider.mp4) (a walk round the machine, the names of its parts, then one shuffle)
+
+![glider](glider.png)
+
+Version 6 mixed better than the best known printable shuffler for sleeved cards, the [hand-cranked riffle machine](https://makerworld.com/en/models/497170-card-shuffler) by Josh-3D, but it was bigger and took longer to print.
+Version 7 is made to be better there, too. **In the simulation and on paper it is now ahead or level on every count that can be compared. But nobody has built it, and his is built and liked. That decides more than any table here.**
+
+1. **Pull the plate back until it catches, drop the whole deck in** on edge, and lift the plate's handle: a rubber band presses it against the deck.
+2. **Turn the crank**, two turns a second, with the other hand on the frame. The hopper glides to and fro over a tray, and every quarter of a turn one card drops on another of four piles. 100 cards: 15 s, or 12 s with a fast hand.
+3. **Draw the tray out.** The walls between the piles stay behind. Push the four piles together with two hands.
+4. **Take the deck.** For a full shuffle, do it three times.
+
+**The machine makes the chance, not your hand.** In a drum on the side of the hopper lie 11 loose pins, 9 slim and 2 thick, which tumble like bingo balls. One of them falls into a notch for each card. A slim one lets the card go, a thick one keeps it back, and the next card
+gets another pile than it would have.
+
+| | Crank machine (as its users and its page tell) | Version 7 (simulated) | Better |
+|---|---|---|---|
+| Passes for a full shuffle | 5 to 7 | **3** | **ours** |
+| In one pass you | split the deck in two, put both halves in, crank, take the deck out | drop the deck in, crank, draw the tray out, push the piles together | even |
+| Two shuffles of the same deck have in common, of 99 pairs (chance: 2) | 48 after one pass, 23 after two, 12 after three, 4 after five | **29 after one, 6.4 after two, 2.4 after three** | **ours** |
+| Old neighbours that are still neighbours (chance: 2) | 68 after one pass, 32 after three, 16 after five | **about 1 after one, two or three** | **ours** |
+| Time to crank 100 cards | not stated | 15 s at an easy 2.1 turns a second, 12 s at 2.6; 45 s for three passes | open |
+| Single-sleeved cards | about 120, at most 140 | **140** | even or ours |
+| Double-sleeved cards | not with this model: somebody else drew [another one](https://www.printables.com/model/1106745-card-shuffler-for-double-sleeved-magic-the-gatheri) for them | **100**, with another lip under the gate (4 g, 11 minutes to print) | **ours** |
+| Bent cards | not stated | 2 mm of bow: **8 of 8 whole decks clean** | open |
+| Printing, layers of 0.2 mm | 21.7 to 23.3 h | **15.0 h**, 347 g, by a slicer, 2 walls, speeds like those of a Bambu printer | **ours** |
+| Size | about 24 x 13 x 16.5 cm (one [seller](https://www.etsy.com/nz/listing/1744171190/hand-crank-card-shuffler-steampunk-style)) | **20 x 13 x 16.5 cm; 24 cm** with the hopper at both ends of its way | **ours**, by a little |
+| Bought parts | 9 to 12 ball bearings, 36 screws, O-rings | no ball bearings, 36 screws, a steel rod, silicone tube, foam, springs, rubber bands | even |
+| Built and used | **hundreds of times, 4.9 stars** | **never** | **his** |
+
+The rows about mixing come from the same count for both (600 shuffles; the riffle throws one to five cards at a time). If the riffle always throws one to three, it needs about 4 passes, not 5 to 7.
+
+### Results
+
+MuJoCo, final geometry, with a model of a hand at the crank: 0.5 kg, it wants to go round evenly at 2.1 turns a second and can push with at most 60 N. A deck is "clean" when each card fell singly on a pile and the piles, pushed together, are one deck.
+
+| Whole deck | Clean | Time, from the first turn of the crank |
+|---|---|---|
+| 100 cards | 4 of 4 | 15.0 to 15.4 s |
+| 100 cards, a frantic hand (2.6 turns a second) | 2 of 2 | 12.2 and 13.4 s |
+| 100 cards, a slow hand (1.0) | 1 of 1 | 31.6 s |
+| 100 cards, a hand that stops five times and turns back a little | 1 of 1 | 18.5 s |
+| 60 cards; 120; 120 with a frantic hand | 3 of 3 | 9.3 s; 19.5 s; 15.3 s |
+| 140 cards | 4 of 4 | 20.4 to 21.0 s |
+| 140 cards, a frantic hand | 4 of 4 | 16.7 to 17.2 s |
+| 100 cards, double-sleeved | 4 of 4 | 14.2 to 15.2 s |
+| 100 cards, double-sleeved, a frantic hand | 4 of 4 | 12.8 to 13.4 s |
+| 100 cards, grippy sleeves; slippery ones; thin ones; thick ones; a worn roller; a rough floor in the tray | 6 of 6 | 14.0 to 17.1 s |
+| 100 cards, bowed 2 mm forward; bowed 2 mm back; bent 1 mm, both ways mixed | 8 of 8 | 14.4 to 16.1 s |
+| **100 cards in a machine with errors** (see below) | 24 of 24 | 12.5 to 20.0 s |
+
+**Machines with errors.** Nobody prints a part as it is drawn. So each of these 24 decks went through another machine, in which every measure was off by chance: the gate by up to 0.12 mm, the walls by 0.6 mm, the timing by 2.5 degrees, the springs and bands by a quarter, the friction of sleeves,
+foam and tape by a fifth or more, and the hand made between 1.6 and 2.6 turns a second. (`as_printed` in `glider.py`.) No card got lost and none got stuck. In one machine the roller slipped now and then and a card came a place or three later; in one deck some cards still stood at a slant after the push, and a tap on the table puts them straight.
+
+(This second table is from just before the last change, the stiffer springs of the lip. It is being run again.)
+
+Small decks, to find the rare faults. "Late" is a card that left the gate a quarter of a turn or more after its pin: it nearly always falls on the next pile, and nobody will notice.
+
+| | Decks | Cards | Lost or jammed | Late |
+|---|---|---|---|---|
+| Normal | 32 | 768 | 0 | 2 |
+| The last 20 of 140 cards, the tray nearly full | 12 | 240 | 0 | 1 |
+| The same with a frantic hand; with a slow one | 24 | 480 | 0 | 0 |
+| The last 18 of 100 double-sleeved cards | 12 | 216 | 0 | 0 |
+| Bowed 2 mm forward | 36 | 576 | 0 | 2 |
+| Bowed 2 mm back | 36 | 576 | 0 | 0 |
+| Bent 1 mm, both ways mixed | 36 | 576 | 0 | 0 |
+| A slow hand, 1.0 turn a second | 16 | 384 | 0 | 0 |
+| A frantic hand, 2.6 turns a second | 16 | 384 | 0 | 0 |
+| A hand that stops twice and turns back a little | 16 | 384 | 0 | 1 |
+| A heavy hand (1 kg), a soft one | 32 | 768 | 0 | 0 |
+| Rough rails (friction 0.4) | 16 | 384 | 0 | 1 |
+| Slippery sleeves (friction 0.15), grippy ones (0.3) | 32 | 768 | 0 | 0 |
+| Very grippy ones (0.35) | 24 | 576 | 0 | 3 |
+| Worn roller (friction 0.6 instead of 0.9) | 16 | 384 | 0 | **15** |
+| Thin sleeves (0.5 mm), thick ones (0.63 mm) | 32 | 768 | 0 | 1 |
+| Double sleeves (0.8 mm) | 16 | 384 | 0 | 1 |
+| Double sleeves, a frantic hand | 88 | 2112 | 0 | **13** |
+
+**At the crank** the hand pushes with 6 N on average and 26 N at the worst moment, when the hopper turns round (the weight of a full mug is 5 N). With smooth tape on the rails it is 4 and 19 N. The knob goes round a loop of about 8 x 9 cm.
+
+### What the simulation taught
+
+Most of these are tests in `TestWhatTheGliderTaught` and `TestTheHandAtItsCrank`, which make the mistake again on purpose.
+
+- **Move the hopper, not the cards.** Version 6 carried each card on a wheel into its slot, and the wheel was what made it big. Here the slots stand still and the cards need no transport at all. The deck is out with one pull.
+- **Four piles in two slots.** A hopper that stops over the middle of a pile gives a card nothing to lean on, and it may fall to either side. Now it lets go while it still moves, to the outside for the outer piles, to the inside for the inner ones: the card tips the way it should.
+- **A pendulum is in the wrong place.** With a straight slot for the crank pin, the hopper is equally far out over all four piles. The slot is a flat S now: further out over the outer piles, slower over the inner ones.
+- **A slot that slopes too much locks the machine.** The first S had a slope of 2 to 1. The post then presses the hopper down on its rails so hard that with a friction of 0.4 no hand can move it. The physics engine did not show it, because there the hopper is moved whatever
+  force it takes. A sum on paper did. The slope is now 1.4 to 1.
+- **A bent card hops when it lands**, by 3 to 5 mm, sometimes by 10. If its top stands out of the tray just then, the hopper folds it over the wall. So the top of the machine went down by 2.6 mm, and the floor of the tray too.
+- **The low wall between two piles must be there, and thin.** Without it a bent card falls to the other side and lies across the slot. With an edge of 1.2 mm now and then the foot of a bent card stood on it; now the edge is 0.5 mm, one line of plastic.
+- **A slower puller is better.** The rubber sleeves that pull a card out of the gate ran 2.5 times as fast as the roller. At 2.0 the cards land more gently, and bent ones stopped crossing their feet.
+- **A short cut in the tests was too kind.** To save time, "the last 20 of 140 cards" were tried with 120 cards already in the tray, neatly stacked. All fine. Then came whole decks, and two out of three with 140 cards jammed, two out of four with double sleeves, too.
+  A leaning card pushes its own foot away from its wall. In a real pile the feet had crept to the low wall, the next card had to stand on them, and the hopper folded it over the wall. Now the low wall gets wider at the bottom, like a steep roof: each card slides down on it and
+  pushes the feet back. The same decks went through, and 16 new ones.
+- **A heavy deck in a fast hand needs a firm band.** At 2.6 turns a second the hopper turns round five times a second, and 140 cards weigh a third of a kilogram. With the soft band of version 6 the deck left the guard for a moment, and a card fell in front of it: four of four jammed.
+  With a band that pulls harder the thicker the deck is, four of four came out clean.
+- **The lip under the gate needs stiff springs.** All 36 small decks of bowed cards had come out clean, but one whole deck jammed. The foot of the next card had slipped into the gate beside the first one, pushed the lip back by 0.15 mm and wedged both. The first card came out at half speed,
+  the hopper went on without waiting, and folded it over the middle wall. With 40 N instead of 20 the same deck, up to that moment the same in every detail, went on without a fault, and with double sleeves in a fast hand the lip was pushed open not once instead of 26 times.
+- **Parts that fit are not yet a machine.** No two parts were ever in the same place, whatever the crank did, and still nobody could have put this one together: the arm of the strips had a foot wider than the window it reaches through. A search that takes the model apart
+  one piece at a time found that, and two more like it. Then the screws, one by one: three were too long and would have stopped the shoe, the puller and the pins, two would have come out where the cards are, one did not hold its gear. And one rubber band had no hook. In a physics
+  engine a force needs none.
+- **A post that is strong enough does not look it.** The first one would have bent by 4 mm under the hopper's weight. With 10 mm of plastic on both sides of its slot it is 1 mm.
+
+### The parts
+
+30 different pieces, 40 in all, on three beds of 256 x 256 mm. A test turns the crank all the way round and looks whether two of them are ever in the same place, and whether anything ever reaches out of 24 x 13 x 16.5 cm.
+Others look whether each piece can be brought to its place past those that are there already, whether a screwdriver reaches each screw, and whether each screw bites deep enough and ends before it hits something.
+
+**To print:** [`out_glider`](out_glider) holds the pieces, each lying as it is printed. 0.2 mm layers, 2 walls, 15 % infill, PLA or PETG. The frame, the tray and the strips need supports, the others none. Two idlers, 2 thick pins (`pin_full`) and 9 slim ones (`pin_slim`), of all others one.
+
+**To buy:** 36 screws M3 (sunk heads: 22 of 12 mm, 4 of 10 mm, 5 of 8 mm; flat heads: 1 of 12 mm, 1 of 8 mm, 3 of 6 mm); a steel rod of 5 mm, 10.1 cm long; silicone tube on it (outside 13 mm); 3 mm of foam rubber for the roller; 2 mm of slow foam with smooth tape on it for the tray's floor; a strip of cork, 1 mm, for the plate; a strip of rubber, 1 mm, for the lip;
+4 small springs of 10 N for the lip and 3 of 4 N for the shoe; 2 long rubber bands for the plate (together 5 N with the hopper empty, 12 N with 140 cards in it); a small one for the strips (2 N when it is 33 mm long). Smooth tape for the rails.
+
+**Putting it together:** the [film](glider_build.mp4) or the pictures below, 32 steps. Before you start, glue the foam rubber on the roller, the cork on the plate, the rubber on the lip, and the foam with its tape into the tray. All that is needed is a screwdriver and a drop of glue.
+
+- **The two pairs of dots matter most** (pictures 17 and 20). They keep the roller in step with the hopper, and with the pins. All other gears and the crank arm go on their shafts in one way only.
+- **Four screws stay a little loose**, a quarter of a turn: those of the two spools and the two small gears. They are axles.
+- Before the first deck, turn the crank ten times without cards. It must go lightly, and only one way: a pawl clicks behind the disc.
+
+![how to put it together](glider_build.png)
+
+### What to know
+
+- **It is a design that can be printed, not one that has been.** Friction, foam and rubber are guesses from data sheets. Machines with errors in every part still work in the simulation (see above), and that is a good sign. But a simulation only knows the troubles that somebody thought of. The first real one will need some filing and other rubber bands.
+- **Hold the frame with the other hand.** The hopper weighs 0.3 kg and goes to and fro twice a second. At full speed it pushes the frame sideways with up to 16 N, and the whole machine weighs less than that.
+- **The hopper moves while you turn.** Keep fingers and sleeves away from its sides.
+- **Tap the deck on the table** at the end. Some cards stand up to 1 cm higher than the others, because their feet rest on the ribs in the tray.
+- A worn roller slips now and then, and a card falls one pile later. That does no harm, but it is the sign to change the rubber.
+- Double-sleeved cards need another lip (`lip_double`, 4 g). It goes in the place of the other one.
+
+      python glider.py "n=100, seed=1"                     # one whole deck, some minutes
+      python glider_print.py stl                           # its pieces, lying as they are printed
+      python glider_print.py --pins                        # the drum with its pins in the physics engine
+      python glider_build.py THREE_JS --sheet glider_build.png          # how to put it together
+      python glider_film.py --run run.npz 100 1 && python glider_film.py THREE_JS run.npz glider.mp4
+      pytest test_shuffler.py -k "Glide or Crank"          # its tests, section 23
 
 ## The wheel, version 6: drop it in, turn, turn back, take it
 

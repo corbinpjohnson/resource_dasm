@@ -4208,7 +4208,7 @@ class TestWhatTheGliderTaught:
         return max(plate - np.minimum.accumulate(plate))
 
     def test_a_heavy_deck_in_a_fast_hand_needs_a_firm_band(self):
-        """The hopper turns round four times a second.  With a soft band the deck left the guard for so long that a card fell in front of it, and all four tries with 140 cards jammed."""
+        """The hopper turns round five times a second.  With a soft band the deck left the guard for so long that a card fell in front of it, and all four tries with 140 cards jammed."""
         assert self.thrown_back() < 16 < 30 < self.thrown_back(stretch=0.03)
 
     @staticmethod
