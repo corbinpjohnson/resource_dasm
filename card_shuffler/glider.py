@@ -106,6 +106,7 @@ class GliderRig(WheelRig):
     brace: float = 0.03            # Nm: a light spring holds the strips open.  Only a full pin shuts them, by a lever, and it does not depend on any spring
     out: float = 1.0               # mm: at the height of the roller's axle a full pin pushes them so far out ...
     bends: float = 0.2             # ... less so much, because their arm bends against the deck
+    air: float = 1.2               # kg/m3.  A card weighs 2 g: moving flat side on it is soon braked by the air, and so its top does not bounce back from the wall (0: as if there were none)
     lift: float = 0.6              # s, the top is lifted off
     push: float = 0.8              # s, two hands push the deck together
 
@@ -167,9 +168,11 @@ class GliderRig(WheelRig):
         for y, half in y_:                                              # funnels between the bands of the puller, down to the slit
             below += [slab((back + 0.4, z0 + t + b), (back + 0.4, tip), half, 0.8, y=y), slab((-1.0, z0 + t + b), (-1.0, tip + 3.2), half, 0.8, y=y)]
         cards = "".join(a._card(i, t) for i, t in enumerate(thick))
+        axle = '<joint name="tyre"'
+        feeder = self.feeds(-12.0, below).replace(axle, f'<geom size="0.0001" contype="0" conaffinity="0"/>{axle}')            # so that every body of the machine has a geom: see `air`
         return a.world("0 0 -9.81", f'<body name="comb"><joint name="comb" type="slide" axis="1 0 0"/>{heavy}{"".join(comb)}</body>'
                        f'<body name="tray"><joint name="tray" type="slide" axis="1 0 0"/><joint name="down" type="slide" axis="0 0 1"/>{heavy}{"".join(tray)}{ends}</body>'
-                       f'<body>{self.feeds(-12.0, below)}</body>' + cards)
+                       f'<body>{feeder}</body>' + cards)
 
     def run(self) -> "Dealt":
         import mujoco
@@ -178,6 +181,7 @@ class GliderRig(WheelRig):
         thick = [a.card_t + rng.uniform(-1, 1) * a.spread for _ in range(self.n)]
         m = mujoco.MjModel.from_xml_string(self.xml(thick))
         sim = mujoco.MjData(m)
+        m.opt.density, m.opt.viscosity = self.air, 1.8e-5 if self.air else 0.0
 
         def joint(name):
             j = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, name)
@@ -187,6 +191,8 @@ class GliderRig(WheelRig):
         off = W * (a.strips // 2) / a.strips if a.strips > 1 else 0.0
         middle = [body(f"c{k}_{a.strips//2}") for k in range(self.n)] if a.strips > 1 else None
         strips = np.array([[body(f"c{k}" + (f"_{i}" if i else "")) for i in range(a.strips)] for k in range(self.n)])
+        machine = ~np.isin(m.geom_bodyid, strips)
+        m.geom_fluid[machine], m.geom_fluid[machine, 0] = 0, 1              # the air acts on the cards only
         gets, first, n = [], rng.randrange(4), 0
         self.first = first = first if self.first is None else self.first
         while n < self.n:
@@ -252,6 +258,7 @@ class GliderRig(WheelRig):
                     one, two = at_(series[name], i), at_(series[name], i + 1)
                     sim.qpos[q], sim.qvel[v] = one, (two - one) / dt
                 m.opt.gravity[0] = -acc[i] * MM if 0 <= i < len(acc) else 0.0
+                m.opt.wind[0] = -(at_(car, i + 1) - at_(car, i)) / dt * MM      # the air stands still with the table, and here the hopper does
                 down = lambda t: -(W + 12) * MM * smooth((t - stop - 0.3) / self.lift)            # noqa: E731
                 sim.qpos[dq], sim.qvel[dv] = down(t), (down(t + dt) - down(t)) / dt
                 shove = lambda t: most_push * MM * smooth((t - stop - 0.4 - self.lift) / self.push)      # noqa: E731
