@@ -4134,6 +4134,17 @@ class TestWhatTheGliderTaught:
         """The hopper turns round four times a second.  With a soft band the deck left the guard for so long that a card fell in front of it, and all four tries with 140 cards jammed."""
         assert self.thrown_back() < 16 < 30 < self.thrown_back(stretch=0.03)
 
+    @staticmethod
+    def on_time(**springs) -> bool:
+        """do all cards of a bowed deck leave the gate in the quarter of a turn that is theirs?  The band is as firm as it is behind 100 cards"""
+        deck = GliderRig(n=16, seed=23, feeder=dict(strips=5, curl=-2), band=9.9, **SLOTS, **springs).run()
+        return all(late is not None and 0.2 < late < 0.6 for late in deck.late)
+
+    def test_the_springs_of_the_lip_must_be_stiff(self):
+        """One whole deck of bowed cards jammed.  The foot of the next card had slipped into the gate beside the first one and pushed the lip open.  Wedged like that the card came out at half speed, the hopper went on, and folded it over the middle wall."""
+        assert self.on_time()
+        assert not self.on_time(press=20.0)
+
 
 class TestTheGlidersFilm:
     """First the whole machine and the names of its parts, then one shuffle from the drop to the finished deck."""
