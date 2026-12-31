@@ -3807,7 +3807,7 @@ class TestAFullDeckInTheWheel:
 import functools                                                            # noqa: E402
 
 import glider                                                               # noqa: E402
-from glider import Glider, GliderRig, Turn                                  # noqa: E402
+from glider import Glider, GliderRig, Turn, as_printed                      # noqa: E402
 
 DOUBLE = dict(g=Glider(gate=1.14), feeder=dict(card_t=0.8))                 # double-sleeved cards, and the lip that is made for them
 NEARLY_FULL = dict(n=140, already=126)                                      # 126 cards stand in the tray, and the last 14 come
@@ -4221,6 +4221,47 @@ class TestWhatTheGliderTaught:
         """One whole deck of bowed cards jammed.  The foot of the next card had slipped into the gate beside the first one and pushed the lip open.  Wedged like that the card came out at half speed, the hopper went on, and folded it over the middle wall."""
         assert self.on_time()
         assert not self.on_time(press=20.0)
+
+
+    @staticmethod
+    def lost(**more) -> int:
+        """so many cards did not get into their slot"""
+        return len(GliderRig(seed=1, **SLOTS, **more).run().wrong)
+
+    def test_without_a_low_wall_between_two_piles_a_bent_card_lies_across_both(self):
+        bent = dict(n=8, feeder=dict(strips=5, curl=2))
+        assert self.lost(**bent) == 0
+        assert self.lost(**bent, g=Glider(ridge=0.0)) >= 4
+
+    def test_a_straight_slot_for_the_crank_pin_is_wrong_for_the_inner_piles(self):
+        """Then the hopper is as fast over the inner piles as over the outer ones, and as far out.  That is no trouble in an empty tray.  In a nearly full one there is no room for a card that comes down askew."""
+        nearly_full = dict(n=128, already=120)
+        assert self.lost(**nearly_full) == 0
+        assert self.lost(**nearly_full, g=Glider(wave=(), knob=(22.5, 0.0))) >= 2
+
+
+class TestAGliderAsItComesFromThePrinter:
+    """Nobody has built one.  A machine that works only if everything is as it is drawn would be worth nothing, and so these have a gate that is 0.1 mm too narrow, a band that is a quarter too weak, a hand that turns too fast ...
+    The README says how whole decks went in many of them."""
+
+    def test_without_errors_it_is_the_machine_that_was_drawn(self):
+        drawn = as_printed(3, much=0.0)
+        assert drawn["g"] == Glider() and drawn["hand"] == Turn()
+        assert GliderRig(**drawn).rig() == GliderRig(seed=3).rig()
+
+    def test_each_machine_has_errors_of_its_own_and_always_the_same_ones(self):
+        assert as_printed(1) == as_printed(1) != as_printed(2)
+
+    def test_the_errors_are_as_large_as_those_of_a_home_printer_and_of_a_bag_of_springs(self):
+        many = [as_printed(s) for s in range(200)]
+        gates, bands = [m["g"].gate for m in many], [m["band"] for m in many]
+        assert min(gates) < 0.81 and max(gates) > 1.03                      # mm.  It is drawn with 0.92
+        assert min(bands) < 3.9 and max(bands) > 6.1                        # N.  5
+
+    @pytest.mark.parametrize("seed", [1, 2, 3])
+    def test_it_deals_all_the_same(self, seed):
+        deck = GliderRig(n=24, **SLOTS, **as_printed(seed)).run()
+        assert len(deck.out) == 24 and deck.wrong == [] and deck.high == []
 
 
 class TestHowTheGliderIsPutTogether:
