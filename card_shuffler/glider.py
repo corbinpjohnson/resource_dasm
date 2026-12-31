@@ -116,6 +116,7 @@ class GliderRig(WheelRig):
     g: Glider = Glider()
     hand: Turn = Turn()
     pinch: float = 12.0
+    stretch: float = 0.08          # N/mm: so much more the rubber bands pull behind a thicker deck: 5 N at the end, 12 N with 140 cards.  With 0.03 a fast hand threw a full hopper to and fro so hard that the deck left the guard, and a card fell in front of it
     cover: float = 0.28            # friction of the tray's floor: soft foam under smooth tape.  The feet of the cards must slide a little, or the piles lean and get too wide (0.5: 140 cards do not fit)
     chance: float = 0.82           # 9 of the 11 pins in the drum are slim: they give a card
     spare: int = 5                 # places that go by after the last card

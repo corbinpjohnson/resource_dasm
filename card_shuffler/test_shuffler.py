@@ -4123,6 +4123,17 @@ class TestWhatTheGliderTaught:
         Now the foot of the low wall is like a steep roof."""
         assert self.furthest_foot() < 28 < 30.5 < self.furthest_foot(toe=(10.0, 0.0))
 
+    @staticmethod
+    def thrown_back(**band) -> float:
+        """mm: so far a full hopper of 140 cards throws the deck back, away from the guard, while a very fast hand deals 14 of them"""
+        deck = GliderRig(n=140, seed=26, hand=Turn(deal=2.6), only=14, watch_every=0.01, **SLOTS, **band).run()
+        plate = np.array([row[5] for row in deck.record if row[0] > GliderRig.WAIT])
+        return max(plate - np.minimum.accumulate(plate))
+
+    def test_a_heavy_deck_in_a_fast_hand_needs_a_firm_band(self):
+        """The hopper turns round four times a second.  With a soft band the deck left the guard for so long that a card fell in front of it, and all four tries with 140 cards jammed."""
+        assert self.thrown_back() < 16 < 30 < self.thrown_back(stretch=0.03)
+
 
 class TestTheGlidersFilm:
     """First the whole machine and the names of its parts, then one shuffle from the drop to the finished deck."""

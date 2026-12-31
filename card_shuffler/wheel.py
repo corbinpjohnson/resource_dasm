@@ -159,6 +159,7 @@ class WheelRig:
     band: float = 5.0              # N, rubber bands draw the plate against the deck: 4 to 8.  Less, and the deck does not follow; more, and the front card drags the second one through
     stretch: float = 0.03          # N/mm more behind a thicker deck: the deck leans back, and the spring has to carry that too
     plate: float = 0.05            # kg
+    felt: float = 0.0              # N, friction of the plate's guides.  It holds the deck when the band does not
     press: float = 20.0            # N, the springs of the lip.  With 8 a bowed card that goes through pushes it open, and the foot of the next one slips in: 2 of 32 bent decks
     lazy: float = 5.0              # N s/m, its damping
     pinch: float = 30.0            # N, the shoe
@@ -305,7 +306,7 @@ class WheelRig:
         if g.roof:                                                      # two tabs, they go through notches in the guard
             (far, z, up_), way = g.roof, f'friction="{g.slick} 0.001 0.0001" priority="1" mass="0.001"'
             back += "".join(slab((0, z + 0.5), (-far, z + 0.5), 6, 1, way, y=y) + slab((-far, z + 0.5), (-far - 5, z + 0.5 + up_), 6, 1, way, y=y) + slab((-far - 5, z + 1.5 + up_), (2.4, z + g.chute), 6, 1, way, y=y) for y in (-23, 23))
-        weight = f'<body name="plate"><joint name="plate" type="slide" axis="1 0 0"/><joint name="rock" type="hinge" axis="0 1 0" pos="{3*MM} 0 {g.rocks*MM}" limited="true" range="{-g.tilts} {g.tilts}" damping="0.0003" solreflimit="{4*self.timestep} 1"/>{back}</body>'
+        weight = f'<body name="plate"><joint name="plate" type="slide" axis="1 0 0" frictionloss="{self.felt}"/><joint name="rock" type="hinge" axis="0 1 0" pos="{3*MM} 0 {g.rocks*MM}" limited="true" range="{-g.tilts} {g.tilts}" damping="0.0003" solreflimit="{4*self.timestep} 1"/>{back}</body>'
         return "".join(hopper) + lip + lifter + roller + nip + weight
 
     def xml(self, thick) -> str:
