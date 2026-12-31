@@ -584,6 +584,7 @@ def frame():
         thin, (x, z), (xn, zn), (xt, zt) = G.edge[1], low_wall(s, 0.4), low_wall(s, G.ridge - G.edge[0]), low_wall(s, G.ridge)
         t, e = G.half / 2, thin / 2                                         # its uppermost part is one line of plastic wide: more room for the feet of bent cards
         w = w.union(_prism_y([(x - t, z), (x + t, z), (xn + t, zn - 1), (xn + e, zn), (xt + e, zt), (xt - e, zt), (xn - e, zn), (xn - t, zn - 1)], -SLOT + 1.0, y0 + 0.1))
+        w = w.union(_prism_y(roof(s, 0.4), -SLOT + 1.0, y0 + 0.1).cut(_prism_y(roof(s, 0.3, 1.2), -99, 99).cut(_prism_y([(x - t, z - 1), (x + t, z - 1), (xn + t, zn), (xn - t, zn)], -99, 99))))
     w = w.cut(_box(HOOKS[0] - REACH - 7, x1 + 1, y1 - 1.6, 99, *GROOVE))
     for x in WALLS:
         side = 1 if x < 0 else -1
@@ -604,6 +605,15 @@ def frame():
 def low_wall(s, high) -> tuple:
     """(x, z) of the middle of a low wall, so high above the tray's floor.  It leans like the cards beside it."""
     return s * G.leaning(high), FELT + high
+
+
+def roof(s, low, less=0.0) -> list:
+    """The foot of a low wall: it gets wider to the floor, like a steep roof.  The feet of the cards slide down on it, towards their wall.  `less`: the inside of it, for it is hollow."""
+    high, wide = G.toe
+    half = lambda h: G.half / 2 + wide * (1 - h / high) - less * math.hypot(high, wide) / high                              # noqa: E731
+    top = min(high, high * (1 + (G.half / 2 - less * math.hypot(high, wide) / high) / wide)) if less else high
+    (xa, za), (xb, zb) = low_wall(s, low), low_wall(s, top)
+    return [(xa - half(low), za), (xa + half(low), za), (xb + max(half(top), 0.01), zb), (xb - max(half(top), 0.01), zb)]
 
 
 def _far_screws(x) -> tuple:
@@ -657,6 +667,8 @@ def tray(out=0.0):
     for s in (-1, 1):
         (xa, za), (xb, zb), free = low_wall(s, -FOAM), low_wall(s, G.ridge), G.half / 2 + 0.4
         w = w.cut(_prism_y([(xa - free, za), (xa + free, za), (xb + free, zb), (xb - free, zb)], y - 1, y + 9))
+        (xl, zl), (xr, zr), (xc, zc), (xd, zd) = roof(s, 0.0)
+        w = w.cut(_prism_y([(xl - 0.4, floor_), (xr + 0.4, floor_), (xr + 0.4, zr + 0.3), (xc + 0.4, zc + 0.5), (xd - 0.4, zd + 0.5), (xl - 0.4, zl + 0.3)], y - 1, y + 9))
     for a, b in ((7 - G.outer, -40), (-27, -14), (14, 27), (40, G.outer - 7)):               # windows: one can see the piles
         w = w.cut(_box(a, b, -99, -y + 0.01, FELT + 16, -34)).cut(_box(a, b, y - 0.01, 99, FELT + 16, -40))
     w = w.union(_prism_x([(-y - 1.3, FELT + 5), (-y - 1.3, FELT + 13), (-y - 5.6, FELT + 13), (-y - 5.6, FELT + 11.5)], -30, 30))      # a grip

@@ -71,7 +71,7 @@ def made(open_: tuple = (), cut=None, only=None) -> list:
 
 def still(three_js: str, out: str, views=None, open_: tuple = (), clear=1.0, cut=None, only=None, workers=1, **now) -> None:
     """Pictures of the machine at rest.  views: (turn, tip, span, where to look)"""
-    views = views or [(62, 20, 420, (15, 0, -10)), (-58, 22, 420, (15, 0, -10))]
+    views = views or [(62, 20, 470, (15, 0, -28)), (-58, 22, 470, (15, 0, -28))]
     parts = made(open_, cut, only)
     rest = placed({"crank": 0.0, **now})
     where = {p["names"][0]: rest.get(p["names"][0], at((0, 0, 0))) for p in parts}
@@ -109,7 +109,7 @@ def play(n: int = 100, seed: int = 0, **more) -> dict:
     col = lambda i: np.array([f[i] for f in r.record])                                                                          # noqa: E731
     cards = np.array([f[7] for f in r.record])
     cards[:, :, 0] += col(1)[:, None]                                       # from the hopper's frame to that of the table
-    return dict(t=t, crank=g.angle(rig.first + col(2) / TAU) - 90, strips=np.degrees(col(3)), plate=col(5), down=-col(4), push=col(6), cards=cards, pins=seen[at_], slim=drum.slim, thick=np.array(r.thick),
+    return dict(t=t, crank=g.angle(rig.first + col(2) / TAU) - 90, strips=np.degrees(col(3)), plate=col(5), down=-col(4), push=np.abs(col(6)), cards=cards, pins=seen[at_], slim=drum.slim, thick=np.array(r.thick),
                 seconds=r.time, begins=rig.WAIT, says=line(r), clean=len(r.out) == n and not r.wrong and not r.high and r.deck["lean"] < 10)
 
 
@@ -149,8 +149,8 @@ def storyboard(run) -> list:
     names = (                                                               # the places are those in the drawing; a part that moves takes its label along
         Tag("Hopper: the deck goes in here, on edge", "cheek_near", (30, 46, 60), (-420, -110), 0.4),
         Tag("Crank", "knob", (P._along(90 + P.LEAD, P.HAND)[0], 76, P._along(90 + P.LEAD, P.HAND)[1]), (330, -30), 1.1),
-        Tag("Fixed post: its slot makes the hopper glide", "post", (P.DISC[0] + 8, 59, -40), (-330, 90), 1.8),
-        Tag("Four piles in one tray. A turn of the crank is a card for each", "tray", (-45, 48, -60), (170, 100), 2.6),
+        Tag("Fixed post: its slot makes the hopper glide", "post", (P.DISC[0] + 8, 59, -40), (-300, 20), 1.8),
+        Tag("Four piles in one tray. A turn of the crank is a card for each", "tray", (-45, 48, -60), (120, 150), 2.6),
     )
     return [
         View(0, 0, 7, "The whole machine: 20 x 13 x 16.5 cm. It works by hand, without a motor", whole, 460, 62, 18, clear=1.0, glide=7, sweep=360, empty=True),

@@ -4105,6 +4105,25 @@ class TestTheGliderInThePhysicsEngine:
         assert deck.plan[0] == first
 
 
+class TestWhatTheGliderTaught:
+    """Each of these makes a mistake again, on purpose."""
+
+    @staticmethod
+    def furthest_foot(**cards) -> float:
+        """mm from the middle wall: the furthest foot of the two inner piles, after 60 double-sleeved cards"""
+        g = Glider(gate=DOUBLE["g"].gate, **cards)
+        deck = GliderRig(n=60, seed=1, g=g, feeder=DOUBLE["feeder"], **SLOTS, watch_every=0.05).run()
+        q, car = deck.last, deck.record[-1][1]
+        up, over = 1 - 2 * (q[:, 4] ** 2 + q[:, 5] ** 2), 2 * (q[:, 4] * q[:, 6] + q[:, 3] * q[:, 5])
+        feet = q[:, 0] + car - np.sign(up) * over * GliderRig().rig().d.card_z / 2
+        return max(abs(feet[k]) for k, (slot, side) in enumerate(deck.plan) if g.walls[slot + (side > 0)] == 0)
+
+    def test_a_leaning_card_pushes_its_own_foot_away_so_the_low_wall_has_to_push_back(self):
+        """Tests with neatly stacked piles were all fine.  But of whole decks of 140 cards two out of three jammed: the feet had crept to the low wall, the next card had to stand on them, and the hopper folded it over the wall.
+        Now the foot of the low wall is like a steep roof."""
+        assert self.furthest_foot() < 28 < 30.5 < self.furthest_foot(toe=(10.0, 0.0))
+
+
 class TestTheGlidersFilm:
     """First the whole machine and the names of its parts, then one shuffle from the drop to the finished deck."""
     G = Glider()
@@ -4146,6 +4165,13 @@ class TestTheGlidersFilm:
         told = [float(v) for v in re.search(r"([\d.]+) x ([\d.]+) x ([\d.]+) cm", shots[0].says).groups()]
         x0, x1, y0, y1, z0, z1 = P.size(P.moved(glider_solids, crank=0.0))
         assert [(x1 - x0) / 10, (y1 - y0) / 10, (z1 - z0) / 10] == pytest.approx(told, abs=0.3)
+
+    def test_the_hands_come_when_the_tray_is_out_and_go_inwards(self, run):
+        """They used to stand in the tray all the time, and then to go apart: the sign was wrong."""
+        from glider_film import scene
+        x = lambda t: np.reshape(scene(run, t)[0]["hand1"], (4, 4)).T[0, 3]                       # noqa: E731
+        assert x(10.0) == x(14.0) == 0                                      # that is where they wait, far below the table
+        assert Glider().walls[-1] > x(15.0) > x(15.4) > 0
 
     # the parts in it
     def test_labels_point_at_parts_that_are_there(self, shots, glider_solids):

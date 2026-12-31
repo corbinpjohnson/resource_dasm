@@ -54,6 +54,7 @@ class Glider(Wheel):
     edge: tuple = (12.0, 0.5)      # mm: ... but the uppermost part is only so thick.  To the left and to the right of it cards come down, and the foot of a bent one swings to the side
     roof: tuple = (6.0, 67.8, 0.8)
     eaves: tuple = (3.3, 67.8)
+    toe: tuple = (10.0, 4.5)       # mm: from so high the low wall gets wider towards the floor, by so much on each side, like a steep roof.  A leaning card pushes its own foot away from its wall.  Here the next one slides down and pushes the feet back
     crown: float = 69.2            # the machine ends so high: its guard ...
     chute: float = 1.4             # ... and the roof of the plate
     rocks: float = 33.0            # the rubber bands draw the plate at this height: they pass over the big gear
@@ -225,6 +226,8 @@ class GliderRig(WheelRig):
         if g.ridge:
             low, neck, top = ((g.leaning(h), zf + h) for h in (0.0, g.ridge - g.edge[0], g.ridge))
             comb += [slab((s * a_[0], a_[1]), (s * b_[0], b_[1]), hy + 1.2, thick_) for s in (-1, 1) for a_, b_, thick_ in ((low, neck, g.half), (neck, top, g.edge[1]))]
+            (high, wide), foot = g.toe, g.half / 2 - 0.5
+            comb += [slab((s * g.leaning(0) + e * (foot + wide), zf), (s * g.leaning(high) + e * foot, zf + high), hy + 1.2, 1.0) for s in (-1, 1) for e in (-1, 1) if wide]
         tray = [box(-L - 6, L + 6, -hy - 6, hy + 6, zf - 20, zf, pad)]
         ends = "".join(f'<body name="end{s}"><joint name="end{s}" type="slide" axis="1 0 0"/>{heavy}{box(*sorted((s*(L+f+0.3), s*(L+f+4))), -hy-1, hy+1, zf+0.3, zf+55)}</body>' for s in (-1, 1))
         below, y_ = [], [((y0 + y1) / 2, (y1 - y0) / 2) for y0, y1 in g.fingers]
