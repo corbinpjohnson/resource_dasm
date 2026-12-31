@@ -32,6 +32,12 @@ from dealer import MM, Dealer, Rig
 TAU = 2 * math.pi
 
 
+def slab(p, q, half, t, more="", y=0.0) -> str:
+    """A plate from p to q (x, z; mm), `half` its width across, t thick."""
+    l, tilt = math.dist(p, q), math.atan2(q[1] - p[1], q[0] - p[0])
+    return (f'<geom type="box" pos="{(p[0]+q[0])/2*MM} {y*MM} {(p[1]+q[1])/2*MM}" size="{l/2*MM} {half*MM} {t/2*MM}" euler="0 {-tilt} 0" {more}/>')
+
+
 @dataclass(frozen=True)
 class Wheel:
     # the wheel.  Angles in degrees, counter-clockwise from the right; it turns counter-clockwise to deal, back to pour
@@ -256,74 +262,29 @@ class WheelRig:
         return np.minimum(np.where(full[j + 1], this, 1.0), np.where(full[j + 2], next_, 1.0))
 
     # -------------------------------------------------------- the model
-    def xml(self, thick) -> str:
+    def feeds(self, over: float, below: list) -> str:
+        """The hopper, the gate and the rollers, in the frame of the gate: x from the guard into the deck, z up along the cards.
+        The side walls end at the height `over`; `below`: what guides the card under the puller."""
         g, a = self.g, self.rig()
         d, box, W = a.d, a._box, a.d.card_z
         hy = d.card_y / 2
-        P = lambda r, deg: (r * math.cos(math.radians(deg)), r * math.sin(math.radians(deg)))       # noqa: E731
-
-        def plate(p, q, half, t, more="", y=0.0):
-            l, tilt = math.dist(p, q), math.atan2(q[1] - p[1], q[0] - p[0])
-            return (f'<geom type="box" pos="{(p[0]+q[0])/2*MM} {y*MM} {(p[1]+q[1])/2*MM}" size="{l/2*MM} {half*MM} {t/2*MM}" euler="0 {-tilt} 0" {more}/>')
-
-        def arc(r, a0, a1, half, t, m, y=0.0):
-            c = math.cos(math.radians((a1 - a0) / m / 2))
-            return "".join(plate(P((r + t / 2) / c, a0 + (a1 - a0) * i / m), P((r + t / 2) / c, a0 + (a1 - a0) * (i + 1) / m), half, t, y=y) for i in range(m))
-        heavy = '<inertial pos="0 0 0" mass="50" diaginertia="1 1 1"/>'
-        # the wheel
-        low_ = g.rim - 0.5 - g.comb - 1                                 # below the notches
-        fins = "".join(plate(P(g.hub, i * g.step), P(low_, i * g.step), hy + 1.2, g.fin) for i in range(g.slots))
-        fins += "".join(plate(P(low_, i * g.step), P(g.rim - g.tip, i * g.step), (y1 - y0) / 2, g.fin, y=(y0 + y1) / 2) for i in range(g.slots) for y0, y1 in g.bands)
-        k = 1000 * self.foam / 0.0023
-        pad = f'solref="{-k} {-2*self.dull*k**0.5}" solimp="0.95 0.99 0.0001" friction="{self.cover} 0.001 0.0001" priority="1"'
-        fins += f'<geom type="cylinder" size="{g.hub*MM} {(hy+1.2)*MM}" euler="{math.pi/2} 0 0" {pad}/>'
-        fins += "".join(f'<geom type="cylinder" size="{low_*MM} {MM}" pos="0 {s*(hy+2.2)*MM} 0" euler="{math.pi/2} 0 0"/>' for s in (-1, 1))
-        wheel = f'<body name="wheel"><joint name="wheel" type="hinge" axis="0 -1 0"/>{heavy}{fins}</body>'
-        # the cards' outer edges ride on two rails, near their corners.  The teeth of the fins reach further out than the rails: no card can slip under a fin
-        r, R = g.rim + 0.7, g.rail
-
-        def track(points, y, half, t=2.0):
-            p = []
-            for (r0, a0), (r1, a1) in zip(points, points[1:]):
-                m = max(1, math.ceil(abs(a1 - a0) / 5))
-                p += [P(r0 + (r1 - r0) * i / m + t / 2, a0 + (a1 - a0) * i / m) for i in range(m)]
-            p.append(P(points[-1][0] + t / 2, points[-1][1]))
-            return "".join(plate(u, v, half, t, y=y) for u, v in zip(p, p[1:]))
-        (y0, y1), (y2, y3) = g.rails, g.ribs
-        casing = "".join(track(path, s * (y0 + y1) / 2, (y1 - y0) / 2) for s in (-1, 1) for path in g.tracks[:2])
-        casing += arc(r, 18.5, g.at - 8, hy + 1, 2, 9) + arc(r, g.at + 6, 95, hy + 1, 1.6, 4)      # beside the gate there is a wall between the fingers
-        shutter = "".join(track(g.tracks[2], s * (y2 + y3) / 2, (y3 - y2) / 2) for s in (-1, 1)) + arc(r + 0.3, 360 + g.edge - g.door, 360 + g.edge, hy + 4, 1.5, 24)
-        fingers = [((y0 + y1) / 2, (y1 - y0) / 2) for y0, y1 in g.fingers]
-        for y, half in fingers:
-            deep, (b0, b1, b2) = g.rim - 0.5 - g.comb + 0.7, g.calm_by
-            path = [P(r + g.lead, g.at + g.near), P(deep, g.at + b0), P(deep + 0.06, g.at + (b0 + b1) / 2), P(deep, g.at + b1), P(r + 0.8, g.at + b2)]
-            a0, a1 = g.at - g.ready_by[1], g.at - 1.6
-            shy = g.rim - 0.5 - g.shy + 0.7
-            before = [P(r + 0.8, g.at - g.ready_by[0]), *(P(shy + 0.12 * (i % 4 > 0), a0 + (a1 - a0) * i / 4) for i in range(5))]
-            casing += "".join(plate(p, q, half, 1.4, y=y) for some in (path, before) for p, q in zip(some, some[1:]))
-        shutter = f'<body name="shutter"><joint name="shutter" type="hinge" axis="0 -1 0"/>{heavy}{shutter}</body>'
-        # the feeder
         tape = f'friction="{g.slick} 0.001 0.0001" priority="1"'
         top, long, (bx, bz) = W + 6, g.bay + 12, g.bevel
         l = math.hypot(bx, bz)
         q = (bz / l / 2, -bx / l / 2)                                   # the plates lie behind their faces
         hopper = [box(g.gate + bx, long, -hy - 1, hy + 1, -2, 0)]
         lip = (f'<body name="lip"><joint name="lip" type="slide" axis="1 0 0" limited="true" solreflimit="{4*self.timestep} 1" range="0 {g.yields*MM}" damping="{self.lazy}"/><inertial pos="0 0 0" mass="0.01" diaginertia="1 1 1"/>'
-               + box(g.gate, g.gate + 1, -hy - 1, hy + 1, -bz - g.nose - g.lip, -bz - g.nose, f'friction="{g.holds} 0.001 0.0001" priority="1"') + (box(g.gate, g.gate + 1, -hy - 1, hy + 1, -bz - g.nose, -bz, tape) if g.nose else '') + plate((g.gate + q[0], -bz + q[1]), (g.gate + bx + q[0], q[1]), hy + 1, 1, tape) + '</body>')
+               + box(g.gate, g.gate + 1, -hy - 1, hy + 1, -bz - g.nose - g.lip, -bz - g.nose, f'friction="{g.holds} 0.001 0.0001" priority="1"') + (box(g.gate, g.gate + 1, -hy - 1, hy + 1, -bz - g.nose, -bz, tape) if g.nose else '') + slab((g.gate + q[0], -bz + q[1]), (g.gate + bx + q[0], q[1]), hy + 1, 1, tape) + '</body>')
         y = g.grip / 2 + 1.5
-        foot = lambda y0, y1: "".join(box(-1.7, 0, *sorted((s * y0, s * y1)), g.foot, g.low, tape) + plate((-0.85, g.low), (-g.hollow - 2.35, g.low + g.steep), (y1 - y0) / 2, 1.7, tape, y=s * (y0 + y1) / 2) for s in (-1, 1))        # noqa: E731
+        foot = lambda y0, y1: "".join(box(-1.7, 0, *sorted((s * y0, s * y1)), g.foot, g.low, tape) + slab((-0.85, g.low), (-g.hollow - 2.35, g.low + g.steep), (y1 - y0) / 2, 1.7, tape, y=s * (y0 + y1) / 2) for s in (-1, 1))        # noqa: E731
         strips = foot(g.grip / 2 + 1.5, g.corner - 0.5)                 # the guard's foot on both sides of the roller, and a slope down to there that begins behind the hollow: a ledge would catch a card's foot
         hopper.append(foot(g.corner, hy + 1))
         lifter = (f'<body name="lifter"><joint name="lifter" type="hinge" axis="0 -1 0" pos="{g.pivot[0]*MM} 0 {g.pivot[1]*MM}" limited="true" solreflimit="{4*self.timestep} 1" range="{-g.ledge/(g.pivot[1]-g.axle)} {g.lift/(g.pivot[1]-g.axle)}" damping="0.0002"/>'
                   f'<inertial pos="{-4*MM} 0 {12*MM}" mass="0.012" diaginertia="5e-6 5e-6 5e-6"/>{strips}</body>')
         hopper += [box(-1.7, 0, -hy - 1, hy + 1, g.high, g.eaves[1], tape), box(-1.7, g.eaves[0], -hy - 1, hy + 1, g.eaves[1], top + 20, tape), box(-g.hollow - 1.7, -g.hollow, -hy - 1, hy + 1, g.axle + g.roller + 1, g.high - 8, tape),
-                   plate((-0.85, g.high + 0.3), (-g.hollow - 0.85, g.high - 8.3), hy + 1, 1.7, tape)]
-        over = g.rim + 2.0 - g.floor                                    # the side walls end above the wheel: a card in it may stand 1 mm further out than they do
+                   slab((-0.85, g.high + 0.3), (-g.hollow - 0.85, g.high - 8.3), hy + 1, 1.7, tape)]
         hopper += [box(-3, long, s * (hy + 0.7), s * (hy + 3.7), over, top) for s in (-1, 1)]
-        back_ = a.card_t + g.tooth                                      # the teeth of the fingers, between the bands of the puller
-        for y, half in fingers:
-            foot, tip = g.rim - 0.5 - g.shy + 1.2 - g.floor, g.nip + 0.5
-            hopper.append(plate((back_ + 0.4, foot - 1.2), (back_ + 0.4, tip), half, 0.8, y=y) + plate((back_ + 0.9, tip), (back_ + 4.0, foot), half, 0.8, y=y))
+        hopper += below
         hopper += [box(-60, -3, s * (hy + 0.7), s * (hy + 3.7), over, 0) for s in (-1, 1)]
         rods, r0, many = "", 4.0, math.ceil(g.rubber / 1.3)
         for i in range(many + 1):
@@ -342,23 +303,72 @@ class WheelRig:
         back += box(0, 6, -40, 40, g.pad, g.high, tape + ' mass="0.001"')
         if g.roof:                                                      # two tabs, they go through notches in the guard
             (far, z, up_), way = g.roof, f'friction="{g.slick} 0.001 0.0001" priority="1" mass="0.001"'
-            back += "".join(plate((0, z + 0.5), (-far, z + 0.5), 6, 1, way, y=y) + plate((-far, z + 0.5), (-far - 5, z + 0.5 + up_), 6, 1, way, y=y) + plate((-far - 5, z + 1.5 + up_), (2.4, z + g.chute), 6, 1, way, y=y) for y in (-23, 23))
+            back += "".join(slab((0, z + 0.5), (-far, z + 0.5), 6, 1, way, y=y) + slab((-far, z + 0.5), (-far - 5, z + 0.5 + up_), 6, 1, way, y=y) + slab((-far - 5, z + 1.5 + up_), (2.4, z + g.chute), 6, 1, way, y=y) for y in (-23, 23))
         weight = f'<body name="plate"><joint name="plate" type="slide" axis="1 0 0"/><joint name="rock" type="hinge" axis="0 1 0" pos="{3*MM} 0 {g.rocks*MM}" limited="true" range="{-g.tilts} {g.tilts}" damping="0.0003" solreflimit="{4*self.timestep} 1"/>{back}</body>'
+        return "".join(hopper) + lip + lifter + roller + nip + weight
+
+    def xml(self, thick) -> str:
+        g, a = self.g, self.rig()
+        d, box, W = a.d, a._box, a.d.card_z
+        hy = d.card_y / 2
+        P = lambda r, deg: (r * math.cos(math.radians(deg)), r * math.sin(math.radians(deg)))       # noqa: E731
+
+        def arc(r, a0, a1, half, t, m, y=0.0):
+            c = math.cos(math.radians((a1 - a0) / m / 2))
+            return "".join(slab(P((r + t / 2) / c, a0 + (a1 - a0) * i / m), P((r + t / 2) / c, a0 + (a1 - a0) * (i + 1) / m), half, t, y=y) for i in range(m))
+        heavy = '<inertial pos="0 0 0" mass="50" diaginertia="1 1 1"/>'
+        # the wheel
+        low_ = g.rim - 0.5 - g.comb - 1                                 # below the notches
+        fins = "".join(slab(P(g.hub, i * g.step), P(low_, i * g.step), hy + 1.2, g.fin) for i in range(g.slots))
+        fins += "".join(slab(P(low_, i * g.step), P(g.rim - g.tip, i * g.step), (y1 - y0) / 2, g.fin, y=(y0 + y1) / 2) for i in range(g.slots) for y0, y1 in g.bands)
+        k = 1000 * self.foam / 0.0023
+        pad = f'solref="{-k} {-2*self.dull*k**0.5}" solimp="0.95 0.99 0.0001" friction="{self.cover} 0.001 0.0001" priority="1"'
+        fins += f'<geom type="cylinder" size="{g.hub*MM} {(hy+1.2)*MM}" euler="{math.pi/2} 0 0" {pad}/>'
+        fins += "".join(f'<geom type="cylinder" size="{low_*MM} {MM}" pos="0 {s*(hy+2.2)*MM} 0" euler="{math.pi/2} 0 0"/>' for s in (-1, 1))
+        wheel = f'<body name="wheel"><joint name="wheel" type="hinge" axis="0 -1 0"/>{heavy}{fins}</body>'
+        # the cards' outer edges ride on two rails, near their corners.  The teeth of the fins reach further out than the rails: no card can slip under a fin
+        r, R = g.rim + 0.7, g.rail
+
+        def track(points, y, half, t=2.0):
+            p = []
+            for (r0, a0), (r1, a1) in zip(points, points[1:]):
+                m = max(1, math.ceil(abs(a1 - a0) / 5))
+                p += [P(r0 + (r1 - r0) * i / m + t / 2, a0 + (a1 - a0) * i / m) for i in range(m)]
+            p.append(P(points[-1][0] + t / 2, points[-1][1]))
+            return "".join(slab(u, v, half, t, y=y) for u, v in zip(p, p[1:]))
+        (y0, y1), (y2, y3) = g.rails, g.ribs
+        casing = "".join(track(path, s * (y0 + y1) / 2, (y1 - y0) / 2) for s in (-1, 1) for path in g.tracks[:2])
+        casing += arc(r, 18.5, g.at - 8, hy + 1, 2, 9) + arc(r, g.at + 6, 95, hy + 1, 1.6, 4)      # beside the gate there is a wall between the fingers
+        shutter = "".join(track(g.tracks[2], s * (y2 + y3) / 2, (y3 - y2) / 2) for s in (-1, 1)) + arc(r + 0.3, 360 + g.edge - g.door, 360 + g.edge, hy + 4, 1.5, 24)
+        fingers = [((y0 + y1) / 2, (y1 - y0) / 2) for y0, y1 in g.fingers]
+        for y, half in fingers:
+            deep, (b0, b1, b2) = g.rim - 0.5 - g.comb + 0.7, g.calm_by
+            path = [P(r + g.lead, g.at + g.near), P(deep, g.at + b0), P(deep + 0.06, g.at + (b0 + b1) / 2), P(deep, g.at + b1), P(r + 0.8, g.at + b2)]
+            a0, a1 = g.at - g.ready_by[1], g.at - 1.6
+            shy = g.rim - 0.5 - g.shy + 0.7
+            before = [P(r + 0.8, g.at - g.ready_by[0]), *(P(shy + 0.12 * (i % 4 > 0), a0 + (a1 - a0) * i / 4) for i in range(5))]
+            casing += "".join(slab(p, q, half, 1.4, y=y) for some in (path, before) for p, q in zip(some, some[1:]))
+        shutter = f'<body name="shutter"><joint name="shutter" type="hinge" axis="0 -1 0"/>{heavy}{shutter}</body>'
+        # the feeder.  Its side walls end above the wheel: a card in it may stand 1 mm further out than they do
+        back_, below = a.card_t + g.tooth, []                           # the teeth of the fingers, between the bands of the puller
+        for y, half in fingers:
+            foot, tip = g.rim - 0.5 - g.shy + 1.2 - g.floor, g.nip + 0.5
+            below.append(slab((back_ + 0.4, foot - 1.2), (back_ + 0.4, tip), half, 0.8, y=y) + slab((back_ + 0.9, tip), (back_ + 4.0, foot), half, 0.8, y=y))
         ox, oz = P(g.floor, g.at)
         lean = math.radians(g.at - 90)
-        feeder = f'<body pos="{ox*MM} 0 {oz*MM}" euler="0 {-lean} 0">{"".join(hopper)}{lip}{lifter}{roller}{nip}{weight}</body>'
+        feeder = f'<body pos="{ox*MM} 0 {oz*MM}" euler="0 {-lean} 0">{self.feeds(g.rim + 2.0 - g.floor, below)}</body>'
         # the tray: r down its slope (to the left), t up from it, from the edge where the casing ends
         b, (ex, ez) = math.radians(g.slope), P(r + 0.3, g.edge)
         self.frame = np.array([ex, ez]), np.array([-math.cos(b), -math.sin(b)]), np.array([-math.sin(b), math.cos(b)])
         at = lambda u, t: tuple(self.frame[0] + self.frame[1] * u + self.frame[2] * t)      # noqa: E731
         spring = 0.0023 * 9.81 * math.sin(b) / (a.card_t * MM)
-        still = casing + plate(at(-1, -g.deep + 0.5), at(-1, -1.5), hy + 5, 2)
+        still = casing + slab(at(-1, -g.deep + 0.5), at(-1, -1.5), hy + 5, 2)
         still += "".join(f'<geom type="box" pos="{-70*MM} {s*(hy+3.5)*MM} {-(90+75)*MM}" size="{130*MM} {1.5*MM} {75*MM}"/>' for s in (-1, 1))
         still += "".join(f'<geom type="box" pos="{-165*MM} {s*(hy+3.5)*MM} {-45*MM}" size="{70*MM} {1.5*MM} {75*MM}"/>' for s in (-1, 1))
         rx, rz = self.frame[1]
         tray = (f'<body name="tray"><joint name="tray" type="slide" axis="{rx} 0 {rz}" stiffness="{spring}" springref="{-self.tray*9.81*math.sin(b)/spring}" damping="1.5" '
                 f'frictionloss="{self.stick}" limited="true" range="0 {g.roll*MM}"/><inertial pos="0 0 0" mass="{self.tray}" diaginertia=".001 .001 .001"/>'
-                f'{plate(at(-g.roll, -g.deep-4), at(g.gap+2, -g.deep-4), hy+1.8, 8, pad)}{plate(at(g.gap+4, -g.deep-2), at(g.gap+4, g.up), hy+1.8, 8)}</body>')
+                f'{slab(at(-g.roll, -g.deep-4), at(g.gap+2, -g.deep-4), hy+1.8, 8, pad)}{slab(at(g.gap+4, -g.deep-2), at(g.gap+4, g.up), hy+1.8, 8)}</body>')
         cards = "".join(a._card(i, t) for i, t in enumerate(thick))
         return a.world("0 0 -9.81", still + wheel + shutter + feeder + tray + cards)
 
