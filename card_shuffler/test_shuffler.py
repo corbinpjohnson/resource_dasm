@@ -25,6 +25,7 @@ Read top to bottom, these follow a deck through the machine:
    20. the car, version 4: a marble decides where it turns round, so the machine makes the chance itself
    21. the car, version 5: for bigger decks and double sleeves, softer to the cards, quicker to print; and against a crank machine
    22. the wheel, version 6: the feeder stands still and the slots go round; loose pins make the chance
+   23. the glider, version 7: as small as the best crank machine; the feeder glides over four piles
 
 Run with:  pytest test_shuffler.py                   (about an hour on 4 cores)
            pytest test_shuffler.py -k "Mixes or OnPaper or SameStart or CarsParts or DealersDrive or TheSlide or RingsMotion"
@@ -34,6 +35,7 @@ Run with:  pytest test_shuffler.py                   (about an hour on 4 cores)
 import itertools
 import math
 import random
+import re
 from dataclasses import replace
 
 import pytest
@@ -3799,3 +3801,365 @@ class TestAFullDeckInTheWheel:
         assert deck.slot == deck.plan and deck.singly
         assert deck.tray["tray"] == deck.tray["neat"] == how["n"]
         assert deck.time < 16
+
+
+# ------------------------------------------------------- 23. the glider, version 7
+import functools                                                            # noqa: E402
+
+import glider                                                               # noqa: E402
+from glider import Glider, GliderRig, Turn                                  # noqa: E402
+
+DOUBLE = dict(g=Glider(gate=1.14), feeder=dict(card_t=0.8))                 # double-sleeved cards, and the lip that is made for them
+NEARLY_FULL = dict(n=140, already=126)                                      # 126 cards stand in the tray, and the last 14 come
+
+
+def glided(**how):
+    """A small deck, until the cards stand in the tray."""
+    return GliderRig(**{"n": 16, "seed": 1, **SLOTS, **how}).run()
+
+
+class TestTheGliderOnPaper:
+    """Turn the crank: the hopper glides to and fro over a tray, and drops four cards in each turn, on four piles.  Draw the tray out: one deck."""
+    G = Glider()
+
+    # where it goes
+    def test_in_one_turn_it_stops_by_at_each_of_the_four_piles_once(self):
+        assert sorted(GliderRig().pile(j) for j in range(4)) == [(0, -1), (0, 1), (1, -1), (1, 1)]
+
+    def test_when_a_card_falls_the_hopper_is_over_the_right_pile(self):
+        """A pile stands between a wall and a low wall.  13 degrees of the crank after the roller has taken hold of a card, its foot is as low as their upper edges."""
+        g = self.G
+        for j in range(4):
+            slot, side = GliderRig().pile(j)
+            low, wall = g.halves[slot], g.walls[slot + (side > 0)]          # the upper edges of both
+            assert min(low, wall) < g.place(math.radians(g.angle(j) + 13)) < max(low, wall)
+
+    def test_the_slot_for_the_crank_pin_is_an_s_so_that_the_hopper_is_further_out_over_the_outer_piles(self):
+        """With a straight slot the hopper swings like a pendulum: over all four piles it is at the same distance from the middle."""
+        there = lambda g: [round(abs(g.place(math.radians(a))), 1) for a in (45, 135)]             # noqa: E731
+        inner, outer = there(self.G)
+        straight = there(Glider(wave=(0.0, 0.0)))
+        assert inner < straight[0] == straight[1] < outer
+
+    # room
+    def test_a_pile_has_room_for_more_than_its_share_of_140_cards(self):
+        """Chance decides which pile gets how many.  In 300 shuffles the fullest one had to go between its rail and the low wall."""
+        g, runs, most = self.G, glider.recorded(), 0
+        for seed in range(300):
+            rng = random.Random(seed)
+            run, piles, j, left = rng.choice(runs), [0] * 4, 0, 140
+            start = rng.randrange(80)
+            while left:
+                gets = run[(start + j) % len(run)] < 9
+                piles[j % 4] += gets
+                left -= gets
+                j += 1
+            most = max(most, *piles)
+        foot = g.half_foot - (g.fin + g.half) / 2 - g.rib[0] - g.rib[1]
+        assert 35 < most and most * 0.58 < foot
+
+    def test_the_low_walls_lean_like_the_cards(self):
+        """The foot of a pile needs more room than its top: the top leans on the wall, the foot stands behind a rail."""
+        g = self.G
+        assert math.degrees(math.atan2(g.half_foot - g.half_at, g.ridge)) == pytest.approx(math.degrees(math.asin((g.rib[0] + g.rib[1]) / 67)), abs=1.5)
+
+    # one card at a time
+    @pytest.mark.parametrize("sleeve, gate", [(0.58, Glider().gate), (0.63, Glider().gate), (0.8, DOUBLE["g"].gate)], ids=["normal", "thick", "double"])
+    def test_one_card_goes_through_the_gate_and_two_do_not(self, sleeve, gate):
+        assert sleeve < gate < 2 * sleeve
+
+    def test_a_thick_pin_shuts_the_gate_for_one_place_and_only_for_that(self):
+        u = np.arange(0, 3, 0.01)
+        shut = GliderRig(shut_first=False).lifted(u, [True, False, True, True])
+        assert shut[u < 0.7].max() == 0 == shut[u > 1.61].max() and shut[(u > 0.93) & (u < 1.49)].min() == 1
+
+
+class TestTheHandAtItsCrank:
+    """A hand is no motor.  It weighs something, it pushes with a few newtons, and it wants to go round evenly.  So the hopper's weight makes the crank run ahead and fall back, and that moves the places where the cards drop."""
+
+    @staticmethod
+    @functools.lru_cache
+    def turned(turns=10, g=None, **how):
+        rig = GliderRig(hand=Turn(**how), **({"g": g} if g else {}))
+        way = rig.turned(turns, 40.0)
+        return way, rig.pushed, rig.timestep
+
+    @pytest.mark.parametrize("deal", [1.0, 2.1, 2.6])
+    def test_on_average_it_is_as_fast_as_it_wants_to_be(self, deal):
+        way, _, dt = self.turned(20, deal=deal)
+        assert 18 / ((np.searchsorted(way, 19) - np.searchsorted(way, 1)) * dt) == pytest.approx(deal, rel=0.03)
+
+    def test_it_never_has_to_push_hard(self):
+        """The weight of a full mug is 5 N."""
+        _, push, _ = self.turned()
+        assert push.mean() < 7 and np.percentile(np.abs(push), 99.9) < 20
+
+    def test_with_the_knob_opposite_the_pin_the_hand_would_have_to_go_twice_as_far(self):
+        """The knob rides on the gliding hopper: ahead of the pin, its circle and the gliding cancel out in part."""
+        a = np.radians(np.arange(0, 361, 3))
+
+        def way(g):
+            r, ahead = g.knob
+            x, z = g.place(a) + r * np.cos(a + math.radians(ahead)), r * np.sin(a + math.radians(ahead))
+            return np.ptp(x), np.ptp(z)
+        ours, other = way(Glider()), way(Glider(knob=(Glider().knob[0], Glider().knob[1] + 180)))
+        assert max(ours) < 105 < 150 < max(other)
+
+    def test_it_can_stop_and_turn_back_a_little(self):
+        way, _, _ = self.turned(6, halts=((2.3, 0.15), (4.6, 0.1)))
+        assert way[-1] == pytest.approx(6, abs=1e-3)
+        assert (np.maximum.accumulate(way) - way).max() == pytest.approx(0.15, abs=0.01)
+
+
+class TestTheGlidersPins:
+    """11 pins tumble in a drum with 5 notches: 9 slim ones, which give a card, and 2 thick ones, which do not.  They were recorded in the physics engine, with the shaking of the hopper."""
+    runs = staticmethod(glider.recorded)
+
+    def test_about_every_sixth_place_gets_no_card(self):
+        pins = [p for run in self.runs() for p in run]
+        assert sum(p >= 9 for p in pins) / len(pins) == pytest.approx(2 / 11, abs=0.04)
+
+    def test_a_notch_is_hardly_ever_empty(self):
+        """And if it is, that only means a card."""
+        pins = [p for run in self.runs() for p in run]
+        assert sum(p < 0 for p in pins) / len(pins) < 0.01
+
+    def test_no_run_is_like_another(self):
+        a, b = self.runs()[:2]
+        assert sum(x == y for x, y in zip(a, b)) < 0.25 * len(a)
+
+    def test_the_same_hand_does_not_get_the_same_pins_again(self):
+        import glider_print as P
+        g = P.tombola()
+        path = pindrum.turned(8, 1, g)
+        a, b = ([pin for _, _, pin in pindrum.run(path, seed, g)[0]] for seed in (1, 2))
+        assert sum(x == y for x, y in zip(a[4:], b[4:])) < 0.4 * len(a)
+
+
+@pytest.fixture(scope="module")
+def gliding():
+    return {p: pindrum.measures([glider.shuffled(p, seed) for seed in range(400)]) for p in (1, 2, 3)}
+
+
+class TestHowWellTheGliderMixes:
+    """The same three measures as for the wheel: neighbours that two shuffles have in common, old neighbours that are still together, how often the next card can be guessed."""
+
+    def test_a_pass_loses_no_card(self):
+        assert all(sorted(glider.shuffled(2, seed, cards)) == list(range(cards)) for seed in range(20) for cards in (60, 100, 140))
+
+    @pytest.mark.parametrize("passes", [1, 2, 3])
+    def test_pass_for_pass_it_is_better_than_a_riffle_machine(self, gliding, passes):
+        theirs = pindrum.measures([rival.cranked(passes, seed) for seed in range(400)])
+        assert all(a < 0.7 * b for a, b in zip(gliding[passes], theirs))
+
+    def test_three_passes_are_better_than_five_through_a_riffle_machine(self, gliding, riffled):
+        assert all(a < b for a, b in zip(gliding[3], riffled[5]))
+
+    def test_after_three_two_shuffles_have_hardly_more_in_common_than_by_chance(self, gliding):
+        assert gliding[3][0] < 3.2                                           # by chance 2.0
+
+    def test_with_four_piles_one_pass_is_not_enough(self, gliding):
+        """The wheel has twelve, and needs one pass less."""
+        assert gliding[1][0] > 10 * 2.0
+
+
+@pytest.fixture(scope="module")
+def glider_solids():
+    import glider_print
+    return glider_print.built()
+
+
+@pytest.fixture(scope="module")
+def glider_pieces():
+    import glider_print
+    return {**glider_print.pieces(), **glider_print.spare()}
+
+
+class TestTheGlidersParts:
+    """Read together with glider_print.py."""
+    G = Glider()
+
+    # smaller than the crank machine that it is measured against: 24 x 13 x 16.5 cm
+    def test_nothing_ever_reaches_out_of_24_by_13_by_16_5_cm(self, glider_solids):
+        """All the way round with the crank, and with the hopper at both ends of its way."""
+        import glider_print as P
+        ends = [P.size(P.moved(glider_solids, crank=a)) for a in range(0, 360, 15)]
+        low, high = np.min(ends, axis=0)[::2], np.max(ends, axis=0)[1::2]
+        assert (high - low <= (240.0, 130.0, 165.0)).all()
+
+    # each piece
+    def test_every_piece_fits_the_bed_of_a_common_printer(self, glider_pieces):
+        assert {name: round(p.room) for name, p in glider_pieces.items() if p.room > 255} == {}
+
+    def test_every_piece_is_in_one_piece(self, glider_pieces):
+        assert [name for name, p in glider_pieces.items() if len(p.solid.solids().vals()) != 1] == []
+
+    def test_all_of_them_together_are_light(self, glider_pieces):
+        """So they are printed fast.  How long a slicer reckons for it is in the README; that is too slow for a test."""
+        assert sum(p.many * p.solid.val().Volume() for name, p in glider_pieces.items() if name != "lip_double") / 1000 < 350            # cm3
+
+    def test_every_screw_has_something_to_hold_on_to(self, glider_solids):
+        import glider_print as P
+        assert len(P.screws()) <= 40
+        for what, (x, z), side, parts, long in P.screws():
+            around = P.rod(3.6, -200, 200, x, z).cut(P.rod(1.7, -201, 201, x, z))
+            assert (what, sum(v.Volume() for n in parts for v in glider_solids[n].intersect(around).vals()) > 60) == (what, True)
+
+    # put together
+    @pytest.mark.parametrize("now", [dict(), *[dict(crank=a, plate_=30.0) for a in (60, 120, 180, 240, 300)], dict(plate_=Glider().bay, drop=2.0), dict(out=60.0, plate_=30.0), dict(shut=2.5, plate_=30.0)],
+                             ids=["at rest", "60 degrees", "120", "180", "240", "300", "plate drawn back", "tray half out", "no card may go"])
+    def test_no_part_runs_into_another(self, glider_solids, now):
+        import glider_print as P
+        met = {frozenset(c[:2]) for c in P.clashes(P.moved(glider_solids, **now))}
+        assert {tuple(sorted(m)) for m in met if not self.meant(m)} == set()
+
+    @staticmethod
+    def meant(pair) -> bool:
+        """The foot of the strips lies on a thick pin, and rubber gives way."""
+        a, b = sorted(pair, key=lambda n: not n.startswith("pin"))
+        return a.startswith("pin") and b == "strips" or "tread" in pair
+
+    # the drive
+    def test_the_roller_turns_once_for_every_card_and_the_drum_goes_on_by_one_notch(self):
+        import glider_print as P
+        assert P.DISC_TEETH == self.G.slots * P.PINION
+        assert P.DRUM_TEETH == P.TOMBOLA.notches * P.DRIVE
+
+    def test_the_puller_is_as_fast_as_the_physics_model_has_it(self):
+        import glider_print as P
+        assert P.BIG / P.SMALL * self.G.puller / self.G.roller == pytest.approx(self.G.faster)
+
+    def test_the_curved_slot_in_the_post_moves_the_hopper_as_the_physics_model_has_it(self):
+        """The hopper's place, reckoned from the pin on the disc and the slot, against Glider.place."""
+        import glider_print as P
+        for a in np.radians(range(0, 360, 10)):
+            pin = P.G.sway * np.array([math.cos(a), math.sin(a)])
+            assert P.guide(pin[1]) - (P.DISC[0] + pin[0]) == pytest.approx(self.G.place(a), abs=0.01)
+
+    def test_the_knob_is_where_the_physics_model_has_it(self):
+        import glider_print as P
+        for turn in (0.0, 90.0, 200.0):
+            b = P.knob(turn).val().BoundingBox()
+            r, ahead = self.G.knob
+            assert ((b.xmin + b.xmax) / 2, (b.zmin + b.zmax) / 2) == pytest.approx((P.DISC[0] + r * math.cos(math.radians(turn + ahead)), P.DISC[1] + r * math.sin(math.radians(turn + ahead))), abs=0.1)
+
+    def test_the_post_is_stiff_enough_for_the_hopper(self):
+        """To turn round, the hopper and a deck push the top of the post to the side."""
+        import glider_print as P
+        rig = GliderRig()
+        way = rig.g.place(np.radians(40) + rig.turned(4, 40.0) * 2 * math.pi) / 1000
+        push = np.abs(np.gradient(np.gradient(way, rig.timestep), rig.timestep))[2000:-2000]
+        assert P.gives(np.percentile(push, 99.9) * (rig.g.heavy + 0.23)) < 1.0                            # mm
+
+
+class TestTheGliderInThePhysicsEngine:
+    # small decks
+    @pytest.mark.parametrize("cards", [dict(), dict(card_t=0.5), dict(card_t=0.63), dict(mu=0.3), dict(mu=0.15), dict(rubber=0.6)], ids=["normal", "thin", "thick", "grippy", "slippery", "worn roller"])
+    def test_every_card_goes_singly_on_to_one_of_the_piles(self, cards):
+        for seed in (1, 2, 3):
+            deck = glided(feeder=cards, seed=seed)
+            assert len(deck.out) == deck.n and deck.wrong == deck.high == []
+
+    @pytest.mark.parametrize("cards", [BENT, {**BENT, "curl": -2.0}, MIXED], ids=["bowed 2 mm", "bowed 2 mm the other way", "mixed"])
+    def test_bent_cards_too(self, cards):
+        for seed in (1, 2):
+            deck = glided(feeder=cards, seed=seed)
+            assert len(deck.out) == deck.n and deck.wrong == deck.high == []
+
+    def test_double_sleeves_with_the_other_lip(self):
+        for seed in (1, 2, 3):
+            deck = glided(seed=seed, **DOUBLE)
+            assert len(deck.out) == deck.n and deck.wrong == deck.high == []
+
+    @pytest.mark.parametrize("turns", [1.0, 2.7], ids=["slow", "frantic"])
+    def test_a_slow_hand_and_a_frantic_one(self, turns):
+        """2.1 turns a second is what the tables are made with."""
+        for seed in (1, 2, 3):
+            deck = glided(seed=seed, hand=Turn(deal=turns))
+            assert len(deck.out) == deck.n and deck.wrong == deck.high == []
+
+    # a full tray
+    def test_the_last_cards_still_find_room_when_the_tray_is_nearly_full(self):
+        for seed in (1, 2):
+            deck = GliderRig(seed=seed, **NEARLY_FULL, **SLOTS).run()
+            assert len(deck.out) == 14 and deck.wrong == deck.high == []
+
+    # one deck
+    def test_drawn_out_and_pushed_together_the_piles_are_one_deck(self):
+        """The oldest card of a pile lies at its wall.  So the finished deck is known from the pins alone: `Dealt.ideal`, and glider.passed counts the same way."""
+        deck = GliderRig(n=16, seed=1).run()
+        assert deck.deck["order"] == deck.ideal and deck.deck["lean"] < 12
+        first = GliderRig(n=16, seed=1).run().plan[0]
+        assert deck.plan[0] == first
+
+
+class TestTheGlidersFilm:
+    """First the whole machine and the names of its parts, then one shuffle from the drop to the finished deck."""
+    G = Glider()
+
+    @pytest.fixture
+    def run(self):
+        """A stand-in for a run: the crank turns from 1 s to 13 s, and then the tray comes out for 1 s."""
+        t = np.linspace(0, 16, 1601)
+        return dict(t=t, crank=np.interp(t, [0, 1, 13], [30, 30, 9000]), strips=0 * t, plate=np.interp(t, [0, 1, 13], [60, 60, 0]), down=np.interp(t, [13.5, 14.5], [0, 80]), push=np.interp(t, [14.7, 15.5], [0, 30]),
+                    cards=np.zeros((1601, 3, 7)) + [0, 0, 30, 1, 0, 0, 0], pins=np.zeros((1601, 11, 2)))
+
+    @pytest.fixture
+    def shots(self, run):
+        from glider_film import storyboard
+        return storyboard(run)
+
+    # the story
+    def test_it_finds_when_the_hand_turns_and_when_the_tray_comes_out(self, run):
+        from glider_film import times
+        assert times(run) == pytest.approx((1, 13, 13.5, 14.5, 16), abs=0.03)
+
+    def test_it_begins_with_a_walk_round_the_empty_machine(self, shots):
+        from car_film import frames
+        seen = list(frames(shots[:1]))
+        assert seen[-1]["turn"] - seen[0]["turn"] == pytest.approx(360, abs=1)
+        assert all(f["above"] > 1000 for f in seen)                         # the deck is not there yet
+
+    def test_the_shuffle_itself_is_shown_at_real_speed(self, shots):
+        real = [s for s in shots if "real speed" in s.says]
+        assert [s.lasts for s in real] == pytest.approx([s.stop - s.start for s in real])
+        assert "12 seconds" in real[0].says
+
+    def test_what_is_slowed_down_says_so(self, shots):
+        turning = [s for s in shots if 1 <= s.start < s.stop <= 13]
+        assert [s.says for s in turning if s.lasts > 1.1 * (s.stop - s.start) and "(slow)" not in s.says] == []
+
+    def test_the_size_it_tells_is_the_size_of_the_machine(self, shots, glider_solids):
+        import glider_print as P
+        told = [float(v) for v in re.search(r"([\d.]+) x ([\d.]+) x ([\d.]+) cm", shots[0].says).groups()]
+        x0, x1, y0, y1, z0, z1 = P.size(P.moved(glider_solids, crank=0.0))
+        assert [(x1 - x0) / 10, (y1 - y0) / 10, (z1 - z0) / 10] == pytest.approx(told, abs=0.3)
+
+    # the parts in it
+    def test_labels_point_at_parts_that_are_there(self, shots, glider_solids):
+        assert {tag.on for s in shots for tag in s.tags} <= set(glider_solids)
+        assert {name for s in shots for name in s.hide} <= set(glider_solids)
+
+    def test_every_part_has_a_colour(self, glider_solids):
+        from glider_film import COLOUR
+        assert [n for n in glider_solids if n.rstrip("0123456789") not in COLOUR] == []
+
+    def test_the_pin_of_the_crank_disc_stays_in_the_slot_of_the_post(self):
+        """The post stands still; the hopper glides just so far that the pin fits."""
+        import glider_print as P
+        from glider_film import placed
+        for crank in range(0, 360, 30):
+            m = np.reshape(placed(dict(crank=float(crank)))["disc"], (4, 4)).T
+            pin = m @ [P.DISC[0], 0, P.DISC[1] + self.G.sway, 1]            # it is drawn with the pin on top
+            assert pin[0] == pytest.approx(P.guide(pin[2] - P.DISC[1]), abs=0.05)
+
+
+class TestAFullDeckInTheGlider:
+    """Some minutes each."""
+
+    @pytest.mark.parametrize("how, cards", [(dict(seed=1), 100), (dict(seed=2), 140), (dict(seed=3, **DOUBLE), 100), (dict(seed=4, feeder=BENT), 60)], ids=["100 cards", "140 cards", "100 in double sleeves", "60 bent cards"])
+    def test_it_comes_out_as_one_deck(self, how, cards):
+        deck = GliderRig(n=cards, **how).run()
+        assert len(deck.out) == cards and deck.wrong == deck.high == []
+        assert deck.deck["lean"] < 10
+        assert deck.time < 16 * cards / 100
