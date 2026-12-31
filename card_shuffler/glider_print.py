@@ -21,6 +21,7 @@ import json
 import sys
 from dataclasses import replace
 from pathlib import Path
+from typing import NamedTuple
 
 import cadquery as cq
 import numpy as np
@@ -94,6 +95,7 @@ GUIDES, HALF = (15.1, 58.0), (1.9, 2.9)         # z: the plate's guides run in s
 AHEAD = (13.0, 20.0)               # mm: they reach so far forward beside the deck.  The upper ones are long, so that the plate cannot tilt by more than 0.02
 PULL = 33.0                        # z: here the rubber bands draw the plate
 SPOOL = 15.0                       # they go round spools of this radius, which turn on the axle of the drum
+ARMS = 62.0                        # x: with the plate here, its arms for the rubber bands pass through the cheeks when those are put on
 TABS = (17.0, 29.0)                # y: the roof of the plate has a tab there on both sides, its handle stands between them
 
 
@@ -112,7 +114,7 @@ def _tie(x, z, r=3.4):
     return rod(r, -y, y, x, z).cut(rod(PILOT / 2, -y - 1, -y + 11, x, z)).cut(rod(PILOT / 2, y - 11, y + 1, x, z))
 
 
-TIES = {"guard": ((-6.6, CROWN - 3.4), (-6.4, 7.4)), "floor": ((62.0, -5.4), (89.0, -5.4)), "front": ((LEFT + 4.0, 9.0),), "sole_left": ((-30.0, -13.0),), "sole_right": ((26.0, -13.2), (44.0, -13.2))}
+TIES = {"guard": ((-6.6, CROWN - 3.4), (-6.4, 7.4)), "floor": ((56.0, -5.4), (89.0, -5.4)), "front": ((LEFT + 4.0, 9.0),), "sole_left": ((-30.0, -14.2),), "sole_right": ((27.4, -13.2), (44.0, -13.2))}
 
 
 def _outline() -> list:
@@ -126,6 +128,7 @@ def cheek(s):
     w = _prism_y(_outline(), *y)
     for z, h, far in zip(GUIDES, HALF, AHEAD):
         w = w.cut(_box(-far - 1.5, REAR + 1, -99, 99, z - h - 0.2, z + h + 0.2)).cut(_box(G.bay - far - 1.0, REAR + 1, -99, 99, z - h - 0.2 - STEP, z))
+    w = w.cut(_box(ARMS - 3.8, ARMS + 3.0, -99, 99, PULL - 1.6, GUIDES[1]))
     w = w.cut(_box(24, G.bay - 26, -99, 99, 36.5, 50)).cut(_box(REAR - 0.01, REAR + 9, -99, 99, -99, 99))
     for z, h in zip(GUIDES, HALF):                                          # the slots end in a wall, and there the two halves of the cheek hold together
         w = w.union(_box(REAR - 0.3, REAR + 1.3, *y, z - h - 4 - STEP, z + h + 4))
@@ -379,9 +382,12 @@ RAMP = (0.3, 1.0)                  # mm: so much the ramps fall, before and behi
 
 
 def _window(y):
-    """The arm's stem moves in it."""
-    stem = _on(TOMBOLA.r - 5.2, TOMBOLA.feel)
-    return rod(3.6, *sorted((y[0] - 1, y[1] + 1)), *stem)
+    """The arm's stem moves in it.  From there a slot leads out: the foot is wider than the window, and that is how the strips come into the guard.  A pin is too thick for the slot."""
+    stem, y = _on(TOMBOLA.r - 5.2, TOMBOLA.feel), sorted((y[0] - 1, y[1] + 1))
+    return rod(3.6, *y, *stem).union(plank(stem, tuple(a + 40 * b for a, b in zip(stem, IN)), 2.2, *y))
+
+
+IN = (math.cos(math.radians(250)), math.sin(math.radians(250)))              # the strips leave the guard this way, and come in the other way
 
 
 def tombola(**other) -> Drum:
@@ -407,10 +413,16 @@ def roller():
     """Shaft, roller, and the small gear for the drum in one.  3 mm of foam rubber go on the part that is round, over `rubber` mm.  Printed standing on the near end."""
     half, a = G.grip / 2, 360 * G.part
     w = rod(5.0, -FACE, NEAR1[0]).union(gear(M, DRIVE, -FAR1[1], -FACE + 0.5, shift=0.3, turn=_mate(ROLLER, IDLES[0]) - START))
-    w = w.union(hexagon(8.0, NEAR1[0] - 1, NEAR2[1] - 0.6)).union(_prism_y([(0, 0)] + _tread(-3), -half, half))
+    w = w.union(_key(8.0, NEAR1[0] - 1, NEAR2[1] - 0.6)).union(_prism_y([(0, 0)] + _tread(-3), -half, half))
     wedge = _prism_y([(0.3, 0.3)] + [at(30, a * i / 12) for i in range(13)], -half - 11, half + 11)
     w = w.union(_cone(5.0, G.roller - 3.2, -half - 10, -half).intersect(wedge)).union(_cone(G.roller - 3.2, 5.0, half, half + 10).intersect(wedge))
+    w = w.cut(rod(0.7, -99, -FAR1[1] + 0.6, *at(3.0, _mate(ROLLER, DRUM) - START)))              # a dot, for the one on the drum's gear
     return _turned(w.cut(rod(PILOT / 2, NEAR2[1] - 14, NEAR2[1] + 1)), START).translate((ROLLER[0], 0, ROLLER[1]))
+
+
+def _key(across, y0, y1, corner=1.3):
+    """A six-sided shaft (or the hole for it) with one corner cut off: a gear goes on it in one way only."""
+    return hexagon(across, y0, y1).cut(_box(across / math.sqrt(3) - corner, 99, -99, 99, -99, 99))
 
 
 def _mate(a, b) -> float:
@@ -421,7 +433,7 @@ def _mate(a, b) -> float:
 def big_gear():
     """On the near end of the roller: 60 small teeth drive the puller, and 26 larger ones are driven by the crank disc."""
     w = gear(QUICK, BIG, *NEAR1, shift=-0.4, turn=_mate(ROLLER, PULLER) + 180 / BIG).union(gear(COG, PINION, NEAR1[1] - 0.1, NEAR2[1], shift=0.0, turn=_mate(ROLLER, DISC)))
-    w = w.cut(_turned(hexagon(8.15, 0, 99), START))
+    w = w.cut(_turned(_key(8.15, 0, 99), START)).cut(rod(1.0, NEAR2[1] - 0.6, 99, *at(8.6, _mate(ROLLER, DISC))))        # its dot belongs beside a dot of the crank disc
     for i in range(6):
         w = w.cut(rod(4.0, 0, NEAR1[1] + 0.01, *at(17.5, 60 * i + 30)))
     return w.translate((ROLLER[0], 0, ROLLER[1]))
@@ -441,6 +453,8 @@ def disc(turn=90.0):
     for i in range(6):
         windows = windows.cut(plank((0, 0), at(60, 60 * i), 4.0, y0 - 2, y1 + 2))
     w = w.cut(windows.cut(rod(9.5, y0 - 2, y1 + 2, *at(r, 0))))
+    for i in range(4):                                                      # there the dot of the roller's gear has to be when the pin is on top, or the cards come too soon or too late
+        w = w.cut(rod(1.0, y1 - 0.6, 99, *at(45.5, _mate(DISC, ROLLER) + 90 * i)))
     for i in range(CLICKS):
         one = cq.Workplane("XY").polyline(_click()).close().extrude((RATCHET[1] - RATCHET[0]) / 2, both=True).translate((0, 0, -sum(RATCHET) / 2))
         w = w.cut(one.rotate((0, 0, 0), Y, 360 / CLICKS * i - _mate(DISC, _pawl_at())))             # with the pin on top the pawl is in one of them
@@ -483,7 +497,7 @@ def _along(turn, r) -> tuple:
 def drum():
     """Five notches, and eleven loose pins that tumble in it.  Its gear is outside the far cheek; a wall of the guard closes it."""
     g, y0, y1 = TOMBOLA, -CHEEK + 0.3, COVER[0] - 0.3
-    w = ring(g.r, g.r + g.deep + 1.0, y0, y1).union(rod(g.r + g.deep + 1.0, y0, y0 + 1.6)).union(rod(8.0, -FACE - 0.15, y0 + 0.1)).union(hexagon(9.0, -FAR1[1], -FACE))
+    w = ring(g.r, g.r + g.deep + 1.0, y0, y1).union(rod(g.r + g.deep + 1.0, y0, y0 + 1.6)).union(rod(8.0, -FACE - 0.15, y0 + 0.1)).union(_key(9.0, -FAR1[1], -FACE))
     for i in range(g.notches):
         w = w.cut(_box(g.r - 1, g.r + g.deep, y0 + 1.6, 99, -g.wide / 2, g.wide / 2).rotate((0, 0, 0), Y, -72 * i))
     a, b = _groove(0.5)
@@ -492,9 +506,11 @@ def drum():
 
 
 def drum_gear():
-    w = gear(M, DRUM_TEETH, -FAR1[1], -FAR1[0], shift=0.0, turn=_mate(DRUM, IDLES[1]) + 180 / DRUM_TEETH).cut(_turned(hexagon(9.15, -99, 99), NOTCH))
+    w = gear(M, DRUM_TEETH, -FAR1[1], -FAR1[0], shift=0.0, turn=_mate(DRUM, IDLES[1]) + 180 / DRUM_TEETH).cut(_turned(_key(9.15, -99, 99), NOTCH))
     for i in range(6):
         w = w.cut(rod(4.5, -99, 99, *at(13.0, 60 * i + 30)))
+    for i in range(5):                                                      # one of its dots belongs opposite the one on the roller
+        w = w.cut(rod(0.7, -99, -FAR1[1] + 0.6, *at(18.7, _mate(DRUM, ROLLER) + 72 * i)))
     return w.translate((DRUM[0], 0, DRUM[1]))
 
 
@@ -638,7 +654,7 @@ def far_side():
 
 DOOR = G.outer + 2.0
 TONGUE_SCREWS = ((-3.6, -84.0), (3.6, -84.0))
-POST_SCREWS = ((DISC[0] - 7, -84.0), (DISC[0] + 7, -84.0), (DISC[0], -46.0))
+POST_SCREWS = ((DISC[0] - 4, -84.0), (DISC[0] + 9, -84.0), (DISC[0], -46.0))
 
 
 def tongue():
@@ -763,6 +779,77 @@ def screws() -> list:
     out += [("cap", c, 1, ("cap", "cheek_near"), 10) for c in _cap_holes()]
     out += [("roller", ROLLER, 1, ("roller",), 10), ("near spool", DRUM, 1, ("cheek_near",), 8), ("drum", DRUM, -1, ("drum",), 10), *[("idler", c, -1, ("cheek_far",), 6) for c in IDLES]]
     return out + [("crank arm", (DISC[0], DISC[1] + G.sway), 1, ("crank_arm", "disc"), 12), ("knob", _along(90 + LEAD, HAND), 1, ("crank_arm",), 16)]
+
+
+class Step(NamedTuple):
+    what: str                      # that one does
+    pieces: tuple                  # they come ...
+    way: tuple                     # ... from there: a direction (x, y, z)
+    to: tuple                      # what is there already
+    shut: float = 0.0              # degrees that the strips are turned meanwhile
+
+
+def assembly() -> list:
+    """How to put it together: everything comes from one side, straight.  Four small groups first; then the hopper grows on its far cheek, which lies on the table; then the frame; then both together.  The rubber bands last."""
+    near, far, left, right, under, over = (0, 1, 0), (0, -1, 0), (-1, 0, 0), (1, 0, 0), (0, 0, -1), (0, 0, 1)
+    pins_ = tuple(f"pin{i}" for i in range(TOMBOLA.pins))
+    first = [
+        Step("Four small springs on the floor's pins; push the lip into its slots.", ("lip",), left, ("floor",)),
+        Step("The strips into the guard: the foot of their arm goes through the slanting slot of its little wall.", ("strips",), (IN[0], 0, IN[1]), ("guard",)),
+        Step("Lay the shoe on the left sole.", ("shoe",), over, ("sole_left",)),
+        Step("Push three pieces of silicone tube on the steel rod, and lay it between the fingers of the right sole.", ("rod", "sleeves"), over, ("sole_right",))]
+    plan = [
+        ("The far cheek lies on the table, smooth side up.  The drum goes into its hole, the open side up, and the 11 pins into the drum.", ("drum", *pins_), near),
+        ("Guard and strips on top.  Hold the strips forward, then their foot fits into the drum.", ("guard", "strips"), near, 2.8),
+        ("The roller with its foam: the small gear goes through the cheek, the bare side looks at the strips.", ("roller", "tread"), near),
+        ("The right sole with the rod.", ("sole_right", "rod", "sleeves"), near),
+        ("The left sole with the shoe, from below.", ("sole_left", "shoe"), under),
+        ("The front, with three springs between it and the shoe.", ("front",), left),
+        ("The floor with the lip.", ("floor", "lip"), right),
+        ("The plate: there where the cheek has a gap for its arm.", ("plate",), near),
+        ("The near cheek, over the other arm of the plate.  Eight screws on each side.", ("cheek_near",), near),
+        ("On the near side: a spool on the upper hole,", ("spool_near",), near), ("and the gears of roller and puller, in one go.", ("big_gear", "puller_gear"), near),
+        ("The crank disc: when its pin is on top, one of its dots must lie beside the dot of the roller's gear.  The cap holds it.", ("disc",), near), ("", ("cap",), near),
+        ("On the far side: the gear of the drum.  One of its dots looks at the dot on the end of the roller.", ("drum_gear",), far),
+        ("The two small gears between them, and the other spool.", ("idler0",), far), ("", ("idler1",), far), ("", ("spool_far",), far)]
+    hopper, there = [], ("cheek_far",)
+    for what, some, way, *shut in plan:
+        hopper.append(Step(what, some, way, there, *shut))
+        there += some
+    frame_ = ("frame", "tongue", "far_side")
+    return [*first, *hopper,
+            Step("Now the frame.  The middle wall comes from inside, its two screws from outside.", ("tongue",), far, frame_[:1]),
+            Step("The far side, with six screws.", ("far_side",), far, frame_[:2]),
+            Step("Push the hopper on the frame, from the end where the frame is longer.", there, right, frame_),
+            Step("The post, over the pin of the disc.  Its three screws come from inside.", ("post",), near, there + frame_),
+            Step("Crank arm and knob.  Seen from the front the crank turns to the left, and the knob goes ahead of the pin.", ("crank_arm",), near, there + frame_ + ("post",)),
+            Step("", ("knob",), near, there + frame_ + ("post", "crank_arm")),
+            Step("The tray, from the far side.", ("tray",), far, there + frame_)]
+
+
+def way_in(found: dict, step: Step, away=(0.5, 1.5, 4.0, 9.0, 20.0, 45.0, 90.0)) -> list:
+    """What these pieces run into on their way to their place: (how far away they still are, name, name, mm3).  Pins roll out of the way, and rubber gives way."""
+    soft = lambda n: n.startswith(("pin", "band", "tread"))                  # noqa: E731
+    out, x = [], STRIPS[0] + float(G.place(math.radians(90)))
+    for dist in away:
+        here = {n: found[n] for n in (*step.to, *step.pieces) if not soft(n)}
+        if step.shut:
+            here["strips"] = here["strips"].rotate((x, 0, STRIPS[1]), (x, 1, STRIPS[1]), -step.shut)
+        for n in step.pieces:
+            if n in here:
+                here[n] = here[n].translate(tuple(dist * c for c in step.way))
+        out += [(dist, *c) for c in clashes(here, of=step.pieces) if (c[0] in step.pieces) != (c[1] in step.pieces)]
+    return out
+
+
+def drivers() -> list:
+    """(what for, the parts it holds together, a rod: the way of that screw's head, and of the screwdriver)"""
+    head = {"far side": FAR[1], "tongue": NEAR[1], "cap": NEAR2[1], "roller": NEAR2[1], "near spool": NEAR1[1], "drum": FAR2[1], "idler": FAR1[1], "crank arm": ARM[1], "knob": KNOB}
+    out = []
+    for what, c, s, parts, _ in screws():
+        way = rod(3.0, NEAR[0] - 199, NEAR[0] - 0.3, *c) if what == "post" else rod(3.0, *span(s, head.get(what, FACE) + 0.3, 199), *c)
+        out.append((what, parts, way))
+    return out
 
 
 def size(found: dict) -> tuple:

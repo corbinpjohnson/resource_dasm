@@ -4031,6 +4031,46 @@ class TestTheGlidersParts:
         a, b = sorted(pair, key=lambda n: not n.startswith("pin"))
         return a.startswith("pin") and b == "strips" or "tread" in pair
 
+    # by hand: a machine whose parts all fit can still be impossible to put together
+    def test_every_piece_can_be_brought_to_its_place(self, glider_solids):
+        """Step by step, each straight from one side, past everything that is there by then."""
+        import glider_print as P
+        found = P.moved(glider_solids, plate_=P.ARMS)
+        assert {step.pieces: P.way_in(found, step) for step in P.assembly() if P.way_in(found, step)} == {}
+
+    def test_no_piece_is_forgotten_in_the_instructions(self, glider_solids):
+        import glider_print as P
+        steps, there = P.assembly(), set()
+        for step in steps:
+            there |= set(step.to) | set(step.pieces)
+        assert set(glider_solids) - there == {"band_near", "band_far"}      # they come last
+
+    def test_a_screwdriver_reaches_every_screw(self, glider_solids):
+        """As soon as the parts are there that it holds together."""
+        import glider_print as P
+        found, steps = P.moved(glider_solids, plate_=P.ARMS), P.assembly()
+        for what, parts, way in P.drivers():
+            step = next(s for s in steps if set(parts) <= {*s.to, *s.pieces})
+            here = {n: found[n] for n in (*step.to, *step.pieces) if not n.startswith("pin")}
+            here["driver"] = way.translate((float(self.G.place(math.pi / 2)) if parts[0] in P.HOPPER else 0, 0, 0))
+            assert (what, P.clashes(here, of=("driver",))) == (what, [])
+
+    def test_a_foot_that_is_wider_than_its_window_comes_in_through_a_slot(self, glider_pieces):
+        """The strips feel the pins with the foot of an arm.  Its stem is in a window of the guard; without the slot the two could never be put together."""
+        import glider_print as P
+        guard, strips = glider_pieces["guard"].solid, glider_pieces["strips"].solid
+        half_way = strips.translate((12 * P.IN[0], 0, 12 * P.IN[1]))
+        assert P.clashes({"guard": guard, "strips": half_way}) == []
+        assert P.clashes({"guard": guard, "strips": strips.translate((-6, 0, 0))}) != []
+
+    @pytest.mark.parametrize("on, gear", [("roller", "big_gear"), ("drum", "drum_gear")])
+    def test_a_gear_goes_on_its_shaft_in_one_way_only(self, glider_solids, on, gear):
+        """Six ways would be five wrong ones: the cards would come too soon or too late."""
+        import glider_print as P
+        x, z = P.ROLLER if on == "roller" else P.DRUM
+        fits = [a for a in range(0, 360, 60) if P.clashes({"shaft": glider_solids[on], "gear": glider_solids[gear].rotate((x, 0, z), (x, 1, z), a)}) == []]
+        assert fits == [0]
+
     # the drive
     def test_the_roller_turns_once_for_every_card_and_the_drum_goes_on_by_one_notch(self):
         import glider_print as P
