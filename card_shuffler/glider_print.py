@@ -33,6 +33,7 @@ from wheel_print import HY, PILOT, ROD, SCREW, X, Y, _cone, _upright, at, bite, 
 
 G = Glider()
 CARD = 0.58
+DOUBLE = 1.14                      # mm: the gate for double-sleeved cards
 
 # ------------------------------------------------------------- the layers, y
 CHEEK = HY + 0.7                   # the inner faces of the hopper's walls
@@ -226,9 +227,9 @@ def _stud(x, y, z, long, way=1):
     return cq.Workplane("YZ").center(y, z).circle(1.9).extrude(long * way).translate((x, 0, 0))
 
 
-def lip():
+def lip(gate=G.gate):
     """The far edge of the gate: a slick slope, and under its nose a strip of rubber, 1 mm thick, on a step.  Four springs press it forward."""
-    (bx, bz), y, x = G.bevel, CHEEK - 0.25, G.gate
+    (bx, bz), y, x = G.bevel, CHEEK - 0.25, gate
     low = -bz - G.nose - G.lip
     w = _prism_y([(x, -bz), (x + bx, 0), (x + bx + 0.4, 0), (x + bx + 0.4, -2), (x + 2.6, low), (x + 1, low), (x + 1, -bz - G.nose), (x, -bz - G.nose)], -y, y)
     for c in TONGUES:
@@ -572,11 +573,11 @@ def frame():
     (x0, x1), (y0, y1) = ENDS, NEAR
     w = _box(x0, x1, y0, y1, TABLE, -21.2)
     w = w.union(_prism_x([(SLOT, -27.2), (SLOT, COMB), (FACE + 0.05, COMB), (FACE + 0.05, -21.2), (y1, -21.2), (y1, -27.2)], x0, x1))
-    for a, b in ((-71, -HALVES[1] - 4), (-HALVES[1] + 4, -10), (10, HALVES[1] - 4), (81, 118)):
+    for a, b in ((-71, -G.half_foot - 4), (-G.half_at + 4, -10), (10, G.half_at - 4), (81, 118)):
         w = w.cut(_box(a, b, 0, 99, TABLE + 9, BAR))
-    for x in HALVES:                                                        # a low wall in the middle of each slot, thicker at its foot
-        t = G.half / 2
-        w = w.union(_prism_y([(x - t, FELT + 0.4), (x + t, FELT + 0.4), (x + t, FELT + G.ridge - 1), (x + 0.2, FELT + G.ridge), (x - 0.2, FELT + G.ridge), (x - t, FELT + G.ridge - 1)], -SLOT + 1.0, y0 + 0.1))
+    for s in (-1, 1):                                                       # a low wall in the middle of each slot, thicker at its foot
+        t, (x, z), (x1_, z1) = G.half / 2, low_wall(s, 0.4), low_wall(s, G.ridge)
+        w = w.union(_prism_y([(x - t, z), (x + t, z), (x1_ + t, z1 - 1), (x1_ + 0.2, z1), (x1_ - 0.2, z1), (x1_ - t, z1 - 1)], -SLOT + 1.0, y0 + 0.1))
     w = w.cut(_box(HOOKS[0] - REACH - 7, x1 + 1, y1 - 1.6, 99, *GROOVE))
     for x in WALLS:
         side = 1 if x < 0 else -1
@@ -592,6 +593,11 @@ def frame():
     for c in POST_SCREWS:
         w = w.cut(screw(c, y0, -1))
     return w
+
+
+def low_wall(s, high) -> tuple:
+    """(x, z) of the middle of a low wall, so high above the tray's floor.  It leans like the cards beside it."""
+    return s * (G.half_foot + (G.half_at - G.half_foot) * high / G.ridge), FELT + high
 
 
 def _far_screws(x) -> tuple:
@@ -615,7 +621,6 @@ def far_side():
 
 
 DOOR = 72.0
-HALVES = G.halves                  # x: the low walls in the slots
 TONGUE_SCREWS = ((-3.6, -84.0), (3.6, -84.0))
 POST_SCREWS = ((DISC[0] - 7, -84.0), (DISC[0] + 7, -84.0), (DISC[0] - 7, -46.0), (DISC[0] + 7, -46.0))
 
@@ -643,9 +648,10 @@ def tray(out=0.0):
         e = _box(*span(s, x, x + 1.4), -y - 1.4, y - 0.3, z0, COMB - 0.2).cut(_box(*span(s, x - 1, x + 9), -24, 24, FELT + 14, 0))
         w = w.union(e).union(_box(*span(s, x + G.fin / 2 - r - t, x + G.fin / 2 - r), -y, y, floor_ - 0.1, FELT + high))
     w = w.cut(_box(-r - t - 0.5, r + t + 0.5, y - 1, y + 9, floor_, FELT + high + 0.8)).cut(_box(-1.0, 1.0, y - 1, y + 9, floor_, 0))
-    for m in HALVES:
-        w = w.cut(_box(m - G.half / 2 - 0.4, m + G.half / 2 + 0.4, y - 1, y + 9, floor_, 0))
-    for a, b in ((-63, -38), (-28, -14), (14, 28), (38, 63)):               # windows: one can see the piles
+    for s in (-1, 1):
+        (xa, za), (xb, zb), free = low_wall(s, -FOAM), low_wall(s, G.ridge), G.half / 2 + 0.4
+        w = w.cut(_prism_y([(xa - free, za), (xa + free, za), (xb + free, zb), (xb - free, zb)], y - 1, y + 9))
+    for a, b in ((-63, -40), (-28, -14), (14, 28), (40, 63)):               # windows: one can see the piles
         w = w.cut(_box(a, b, -99, -y + 0.01, FELT + 16, -34)).cut(_box(a, b, y - 0.01, 99, FELT + 16, -40))
     w = w.union(_prism_x([(-y - 1.3, FELT + 5), (-y - 1.3, FELT + 13), (-y - 5.6, FELT + 13), (-y - 5.6, FELT + 11.5)], -30, 30))      # a grip
     return w.translate((0, -out, 0))
@@ -653,14 +659,13 @@ def tray(out=0.0):
 
 def guide(z) -> float:
     """x of the pin, when it is so far above the middle of the disc: the slot in the post is a flat S."""
-    c = z / G.sway
-    return DISC[0] - G.wave * (4 * c ** 3 - 3 * c)
+    return DISC[0] + G.swerve(z / G.sway)
 
 
 def post():
     """The pin of the crank disc runs up and down in it.  Printed on its outer face."""
     x, (y0, y1) = DISC[0], POST
-    w = _box(x - 16, x + 16, y0, y1, TABLE, DISC[1] + G.sway + PIN + 4).union(_box(x - 12, x + 12, NEAR[1], y0 + 0.1, TABLE, DISC[1] - DISC_TEETH / 2 - 2.6))
+    w = _box(x - 20, x + 20, y0, y1, TABLE, DISC[1] + G.sway + PIN + 4).union(_box(x - 12, x + 12, NEAR[1], y0 + 0.1, TABLE, DISC[1] - DISC_TEETH / 2 - 2.6))
     w = w.cut(_box(x - 7, x + 7, NEAR[1] - 1, y1 - 2.0, TABLE + 14, -52))
     way = [(guide(z), DISC[1] + z) for z in np.linspace(-G.sway, G.sway, 61)]
     normal = lambda p, q: np.array([q[1] - p[1], p[0] - q[0]]) / math.dist(p, q) * (PIN + 0.15)                                 # noqa: E731
@@ -691,6 +696,11 @@ def pieces() -> dict:
         "spool_near": Piece(spool(1), (X, 90)), "spool_far": Piece(spool(-1), (X, 90)), "plate": Piece(plate(), (Y, 90)),
         "pin_full": Piece(full, (X, 90), many=TOMBOLA.pins - TOMBOLA.slim), "pin_slim": Piece(slim, (X, 90), many=TOMBOLA.slim),
     }
+
+
+def spare() -> dict:
+    """Pieces that take the place of others: the lip for double-sleeved cards."""
+    return {"lip_double": Piece(lip(DOUBLE), (X, 180))}
 
 
 def bought() -> dict:
@@ -775,7 +785,7 @@ if __name__ == "__main__" and sys.argv[1] == "--pins":
 elif __name__ == "__main__":
     where = Path(sys.argv[1])
     where.mkdir(parents=True, exist_ok=True)
-    for name, piece in pieces().items():
+    for name, piece in {**pieces(), **spare()}.items():
         lying = cq.Compound.makeCompound(piece.lying.vals())
         b = lying.BoundingBox()
         cq.exporters.export(cq.Workplane(obj=lying), str(where / f"{name}.stl"), tolerance=0.05, angularTolerance=0.2)

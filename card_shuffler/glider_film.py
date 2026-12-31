@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 import sys
+from copy import copy
 from dataclasses import dataclass
 
 import numpy as np
@@ -92,7 +93,7 @@ def play(n: int = 100, seed: int = 0, **more) -> dict:
 
     def turning(places) -> np.ndarray:
         """How far the drum has turned, step by step, when so many places go by: one notch for each."""
-        u = -AHEAD + 4 * replace_step(rig, drum.timestep).turned(places / 4)
+        u = -AHEAD + 4 * in_steps_of(rig, drum.timestep).turned(places / 4)
         return np.radians(P.NOTCH - 180 / drum.notches + 360 / drum.notches * ((g.angle(rig.first + np.concatenate([np.full(round(REST / drum.timestep), -AHEAD), u])) - 90) / 90))
     path = turning(1.4 * n + 20)
     place = lambda i: round((math.degrees(path[i] - path[0])) * drum.notches / 360 - AHEAD - P.CLOSED)                          # noqa: E731
@@ -110,9 +111,8 @@ def play(n: int = 100, seed: int = 0, **more) -> dict:
                 seconds=r.time, begins=rig.WAIT, says=line(r), clean=len(r.out) == n and not r.wrong and not r.high and r.deck["lean"] < 10)
 
 
-def replace_step(rig, dt):
+def in_steps_of(rig, dt):
     """The same hand, reckoned with another time step."""
-    from copy import copy
     other = copy(rig)
     other.timestep = dt
     return other
@@ -135,6 +135,7 @@ def in_hand(u: float) -> np.ndarray:
     return np.array([0, 0, 90.0]) * min(1, 2 * u) + np.array([-40.0, -110.0, 0]) * max(0, 2 * u - 1)
 
 
+FOOT = P._on(P.TOMBOLA.r + 1.0, P.TOMBOLA.feel)
 DRIVE = ("post", "disc", "crank_arm", "knob", "cap", "big_gear", "puller_gear", "band_near", "spool_near", "cheek_near", "frame")         # what stands before the cards, seen from the side of the crank
 BEHIND = ("cheek_far", "spool_far", "band_far", "drum_gear", "idler0", "idler1", "far_side", "drum")                                       # and before the pins, seen from the other side
 
@@ -145,24 +146,24 @@ def storyboard(run) -> list:
     whole, feeds = (15, 0, -15), begins + 1.9
     names = (                                                               # the places are those in the drawing; a part that moves takes its label along
         Tag("Hopper: the deck goes in here, on edge", "cheek_near", (30, 46, 60), (-420, -110), 0.4),
-        Tag("Crank", "knob", (P.DISC[0], 76, P.DISC[1] + P.HAND), (300, -60), 1.1),
-        Tag("Post: its slot guides the pin of the crank disc, so the hopper glides", "post", (P.DISC[0] + 8, 59, -30), (230, 90), 1.8),
-        Tag("Four slots stand still. Every turn puts a card in each", "tray", (-40, 48, -60), (-420, 60), 2.6),
+        Tag("Crank", "knob", (P.DISC[0], 76, P.DISC[1] + P.HAND), (330, -30), 1.1),
+        Tag("Fixed post: its slot makes the hopper glide", "post", (P.DISC[0] + 8, 59, -40), (-330, 90), 1.8),
+        Tag("Four piles in one tray. A turn of the crank is a card for each", "tray", (-45, 48, -60), (170, 100), 2.6),
     )
     return [
         View(0, 0, 7, "The whole machine: 24 x 13 x 16.5 cm. It works by hand, without a motor", whole, 460, 62, 18, clear=1.0, glide=7, sweep=360, empty=True),
         View(0, 0, 7, "Drop the deck in, turn the crank, take one deck out", whole, 460, 66, 16, clear=0.3, empty=True, tags=names),
         View(0, begins, 3, "1. Drop in the whole deck", (20, 0, 10), 430, 66, 16, above=170, clear=0.3),
         View(feeds, feeds + 0.72, 12, "2. Turn the crank: the hopper glides, one card falls at a time (slow)", (0, 0, -20), 290, 86, 6, clear=0.12, hide=DRIVE,
-             tags=(Tag("Roller: pushes one card down", "roller", (P.ROLLER[0] - 4, 40, P.ROLLER[1] + 8), (-260, -90), 1.0), Tag("Puller: shoots it into the slot", "sleeves", (P.PULLER[0] + 5, 40, P.PULLER[1]), (260, -10), 2.2))),
+             tags=(Tag("Roller: pushes one card down", "cheek_far", (P.ROLLER[0], 25, P.ROLLER[1]), (-260, -110), 1.0), Tag("Puller: shoots it into the slot", "cheek_far", (P.PULLER[0] + 5, 40, P.PULLER[1]), (260, -10), 2.2))),
         View(begins + 4.0, begins + 5.3, 12, "Loose pins, like bingo balls, make the chance (slow)", (P.DRUM[0], 0, 32), 150, -88, 6, clear=0.2, hide=BEHIND,
-             tags=(Tag("Thin pin: a card comes", "drum", (P.DRUM[0] + 14, -46, P.DRUM[1] - 10), (-330, 120), 1.2), Tag("Thick red pin: it pushes the green strips, no card", "strips", (P.STRIPS[0], -46, P.STRIPS[1]), (260, 100), 2.8))),
+             tags=(Tag("Which pin lies at the green foot? Grey: a card comes. Red: none", "cheek_far", (FOOT[0], -46, FOOT[1]), (-250, 230), 1.2),)),
         View(begins, stops, stops - begins, f"The whole deck at real speed: {stops - begins:.0f} seconds", whole, 440, 64, 18, clear=0.25),
         View(slides, out, 4, "3. Draw the tray out: the walls stay behind", (10, -60, -50), 430, -52, 30, clear=0.5),
         View(out, end, 4, "Push the four piles together", (0, -118, -60), 300, -62, 38, clear=0.5),
         View(end, end, 4, "4. Take the deck", (-20, -170, -30), 380, -62, 34, clear=0.5, takes=(0.0, 1.0)),
         View(end, end, 5, "The colours show the old order", (-40, -228, 35), 210, -40, 34, clear=0.5, takes=(1.0, 1.0)),
-        View(end, end, 4, "Do it two or three times, and the order is close to pure chance", (-40, -228, 35), 210, -40, 34, clear=0.5, takes=(1.0, 1.0)),
+        View(end, end, 4, "Do it three times, and the order is close to pure chance", (-40, -228, 35), 210, -40, 34, clear=0.5, takes=(1.0, 1.0)),
     ]
 
 
