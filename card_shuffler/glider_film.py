@@ -29,7 +29,7 @@ from wheel_film import BLUE, DARK, GREEN, ORANGE, RED, RUBBER, STEEL, TEAL, VIOL
 CARD = GliderRig().rig().d
 COLOUR = {"frame": TEAL, "far_side": TEAL, "post": TEAL, "tongue": TEAL, "tray": ORANGE, "cheek_near": VIOLET, "cheek_far": VIOLET, "cap": DARK, "floor": VIOLET, "lip": RED, "sole_right": VIOLET,
           "sole_left": VIOLET, "shoe": GREEN, "front": VIOLET, "guard": VIOLET, "strips": GREEN, "roller": DARK, "big_gear": DARK, "puller_gear": DARK, "disc": BLUE, "crank_arm": BLUE, "knob": DARK, "drum": BLUE, "drum_gear": BLUE,
-          "idler": DARK, "spool_near": GREEN, "spool_far": GREEN, "plate": DARK, "pin": STEEL, "rod": STEEL, "sleeves": RUBBER, "tread": RUBBER, "band_near": RUBBER, "band_far": RUBBER, "band_strips": RUBBER}
+          "idler": DARK, "spool_near": GREEN, "spool_far": GREEN, "plate": DARK, "pin": STEEL, "rod": STEEL, "sleeves": RUBBER, "tread": RUBBER, "band_near": RUBBER, "band_far": RUBBER, "band_strips": RUBBER, "screw": STEEL}
 GLASS = {"cheek_near", "post", "disc", "crank_arm", "frame", "big_gear", "far_side"}    # what stands between the eye and the cards
 SUN = (260, 480, 620)               # it shines on the side of the crank
 FULL = ("pin1", "pin7")             # these two pins are full: no card
@@ -53,11 +53,16 @@ def placed(now: dict) -> dict:
     return out
 
 
+def loose(hidden: tuple) -> tuple:
+    """The screws that would hang in the air without these parts."""
+    return tuple(f"screw{i}" for i, one in enumerate(P.screws()) if set(one.parts) & set(hidden))
+
+
 def made(open_: tuple = (), cut=None, only=None) -> list:
     """What the browser draws.  open_: parts that are left out.  cut: (axis, from, to): only what is between is left."""
     out = []
-    for n, s in P.built().items():
-        if n in open_ or only and n not in only:
+    for n, s in (P.built() | P.driven()).items():
+        if n in open_ or n in loose(open_) or only and n not in only:
             continue
         if cut:
             box = [-400, 400, -400, 400, -400, 400]
@@ -205,7 +210,7 @@ def film(three_js: str, run, out: str, workers: int = 4, only=None, sharp: float
         moved, q = scene(run, f["t"], f["above"], shot.takes[0] + (shot.takes[1] - shot.takes[0]) * along)
         where = {n: at((0, 0, 0)) for p in parts for n in p["names"]} | moved
         f["tags"] = [{"says": tag.says, "at": (np.reshape(where[tag.on], (4, 4)).T @ [*tag.spot, 1])[:3].round(2).tolist(), "to": tag.to, "seen": seen} for tag, seen in f["tags"]]
-        todo.append({**f, "look": [float(v) for v in f["look"]], "n": len(todo), "hide": shot.hide, "cards": q.round(3).tolist(), "parts": where})
+        todo.append({**f, "look": [float(v) for v in f["look"]], "n": len(todo), "hide": (*shot.hide, *loose(shot.hide)), "cards": q.round(3).tolist(), "parts": where})
     return shoot(three_js, todo, parts, run["thick"], CARD, out, workers, table=P.TABLE, sheet=only is not None, sharp=sharp, sun=SUN)
 
 

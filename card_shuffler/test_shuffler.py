@@ -4373,6 +4373,20 @@ class TestTheGlidersFilm:
             pin = m @ [P.DISC[0], 0, P.DISC[1] + self.G.sway, 1]            # it is drawn with the pin on top
             assert pin[0] == pytest.approx(P.guide(pin[2] - P.DISC[1]), abs=0.05)
 
+    # what is drawn
+    def test_the_browser_knows_every_part_that_is_put_somewhere(self, glider_solids):
+        """The film stopped when the screws had a place and no shape."""
+        import glider_print as P
+        from glider_film import COLOUR, placed
+        drawn = set(glider_solids) | set(P.driven())
+        assert set(placed({"crank": 0.0})) <= drawn
+        assert {n.rstrip("0123456789") for n in drawn} <= set(COLOUR)
+
+    def test_no_screw_hangs_in_the_air_where_a_part_is_left_out(self):
+        import glider_print as P
+        from glider_film import loose
+        assert {P.screws()[int(n[5:])].what for n in loose(("post",))} == {"post"}
+
 
 class TestAFullDeckInTheGlider:
     """Some minutes each."""

@@ -15,8 +15,8 @@ import numpy as np
 
 import glider_print as P
 from car_film import FPS, _ease
-from glider_film import CARD, STEEL, at, made, placed
-from ring_film import _mesh, shoot
+from glider_film import CARD, at, made, placed
+from ring_film import shoot
 
 FAR_OFF = 105.0                    # mm: from so far away a piece comes
 FLIES, SCREWED = 1.3, 0.6          # s: a piece comes; its screws come
@@ -146,7 +146,7 @@ def frames(sheet: bool = False) -> list:
 def draw(three_js: str, out: str, workers: int = 4, sheet: bool = False) -> int:
     solids = P.built()
     LOW.update({n: s.val().BoundingBox().zmin for n, s in solids.items()})
-    parts = made() + [{"names": [n], "color": STEEL, "glass": False, "xyz": np.array(_mesh(s)).round(3).ravel().tolist()} for n, s in P.driven().items()]
+    parts = made()
     for p in parts:
         p["glass"] = False
     todo = frames(sheet)
