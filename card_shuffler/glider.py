@@ -44,7 +44,7 @@ class Glider(Wheel):
     heavy: float = 0.29            # kg: the hopper with all that rides on it, but no cards
     swap: tuple = (0.5, 0.6, 0.74, 0.92)       # of a round of the rubber: from the first to the second the strips go back, from the third to the fourth they come out.  So a pin and its lever do it (pindrum.py)
     aim: float = 15.0              # degrees of the disc: the roller takes hold of a card so long before the hopper is over the middle of a slot
-    faster: float = 60 / 11 * 6.6 / 18  # the puller's surface, compared with the roller's: teeth and radii
+    faster: float = 57 / 13 * 6.6 / 18  # 1.6: the puller's surface, compared with the roller's: teeth and radii.  At 2.0 a bent card now and then bounced up from the floor like a bow, and the hopper folded it over the middle wall
     puller: float = 6.6
     under: float = -18.4           # the top of the comb, below the floor of the hopper
     floor_: float = -92.3          # the cards in the slots stand here.  A bent card hops up some mm when it lands: its top must stay below the hopper, or that folds it over the wall

@@ -4254,9 +4254,15 @@ class TestWhatTheGliderTaught:
         assert not self.on_time(**bowed, g=Glider(lip=1.0))
 
     @staticmethod
-    def lost(**more) -> int:
+    def lost(seed=1, **more) -> int:
         """so many cards did not get into their slot"""
-        return len(GliderRig(seed=1, **SLOTS, **more).run().wrong)
+        return len(GliderRig(seed=seed, **SLOTS, **more).run().wrong)
+
+    def test_a_fast_puller_makes_bent_cards_jump(self):
+        """Its rubber ran twice as fast as the roller's.  A bent card landed, bent further, sprang up like a bow, and the passing hopper folded it over the middle wall: with a fast hand in four of 32 small decks."""
+        bent_and_fast = dict(seed=20, n=16, feeder=dict(strips=5, curl=-2), hand=Turn(deal=2.6))
+        assert self.lost(**bent_and_fast) == 0
+        assert self.lost(**bent_and_fast, g=Glider(faster=2.0)) >= 4
 
     def test_without_a_low_wall_between_two_piles_a_bent_card_lies_across_both(self):
         bent = dict(n=8, feeder=dict(strips=5, curl=2))

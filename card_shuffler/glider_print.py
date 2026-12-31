@@ -62,7 +62,7 @@ ROLLER = (G.poke - G.roller, G.axle)
 PULLER = (CARD + G.room + G.puller, G.nip)
 STRIPS = G.pivot
 M = 0.76                           # module of the drum's gears
-QUICK, BIG, SMALL = 0.779, 60, 11    # module and teeth: roller -> puller
+QUICK, BIG, SMALL = 0.790, 57, 13    # module and teeth: roller -> puller
 COG, DISC_TEETH, PINION = 0.985, 104, 26        # module and teeth: crank disc -> roller, four cards for one turn
 TOMBOLA = Drum(notches=5, pins=11, slim=9, r=11.0, deep=5.0, wide=6.4, pin=5.0, mass=0.0003, feel=0.0, sway=G.sway, wave=G.wave, speed=1.7)
 DRUM_TEETH, DRIVE, IDLER = 55, 11, 12           # roller -> two idlers -> drum, one round for five cards.  Two, so that the drum turns against the roller
@@ -468,11 +468,11 @@ def _mate(a, b) -> float:
 
 
 def big_gear():
-    """On the near end of the roller: 60 small teeth drive the puller, and 26 larger ones are driven by the crank disc.  Its hole is closed at the end, there the screw holds it."""
+    """On the near end of the roller: 57 small teeth drive the puller, and 26 larger ones are driven by the crank disc.  Its hole is closed at the end, there the screw holds it."""
     w = gear(QUICK, BIG, *NEAR1, shift=-0.4, turn=_mate(ROLLER, PULLER) + 180 / BIG).union(gear(COG, PINION, NEAR1[1] - 0.1, NEAR2[1], shift=0.0, turn=_mate(ROLLER, DISC)))
     w = w.cut(_turned(_key(8.15, 0, NEAR2[1] - 1.9), START)).cut(screw((0, 0), NEAR2[1], 1)).cut(rod(1.0, NEAR2[1] - 0.6, 99, *at(8.6, _mate(ROLLER, DISC))))        # its dot belongs beside a dot of the crank disc
     for i in range(6):
-        w = w.cut(rod(4.0, 0, NEAR1[1] + 0.01, *at(17.5, 60 * i + 30)))
+        w = w.cut(rod(3.5, 0, NEAR1[1] + 0.01, *at(16.8, 60 * i + 30)))
     return w.translate((ROLLER[0], 0, ROLLER[1]))
 
 
