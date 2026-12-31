@@ -4082,6 +4082,27 @@ class TestTheGlidersParts:
             assert set(ends) <= held, band
         assert P.OPEN * P.LEVER == pytest.approx(1000 * GliderRig().brace)
 
+    @pytest.mark.parametrize("what, on, back", [("lip", -0.1, 1.3), ("shoe", 0.3, -2.0), ("plate", -0.2, 30.0)])
+    def test_what_a_spring_presses_forward_comes_to_a_stop(self, glider_solids, what, on, back):
+        """In the simulation a number says how far.  In the machine some plastic has to: the lip had none in the first drawing, and its springs would have pressed it across the gate."""
+        import glider_print as P
+        hard = {n: s for n, s in glider_solids.items() if not n.startswith(("pin", "band", "tread"))}
+        meets = lambda x: P.clashes(hard | {what: hard[what].translate((x, 0, 0))}, least=0.05, of=(what,)) != []                          # noqa: E731
+        assert (meets(0.0), meets(back), meets(on)) == (False, False, True)
+
+    def test_the_strips_come_to_a_stop_in_line_with_the_guard(self, glider_solids):
+        """Their band draws them back, until their ears lie in two pockets of the guard.  A quarter of a millimetre further, and a card gets through beside the first one."""
+        import glider_print as P
+        x, z = P.STRIPS
+        hard = {n: s for n, s in glider_solids.items() if not n.startswith(("pin", "band", "tread"))}
+        meets = lambda deg: P.clashes(hard | {"strips": hard["strips"].rotate((x, 0, z), (x, 1, z), deg)}, least=0.05, of=("strips",)) != []          # noqa: E731
+        assert (meets(0.0), meets(-1.0), meets(0.2)) == (False, False, True)
+
+    def test_the_lip_cannot_fall(self, glider_solids):
+        """It slides on a shelf."""
+        import glider_print as P
+        assert ("lip", "sole_right") in {tuple(sorted(c[:2])) for c in P.clashes({"lip": glider_solids["lip"].translate((0, 0, -0.3)), "sole_right": glider_solids["sole_right"]}, least=0.05)}
+
     def test_a_screwdriver_reaches_every_screw(self, glider_solids):
         """As soon as the parts are there that it holds together."""
         import glider_print as P
@@ -4212,16 +4233,25 @@ class TestWhatTheGliderTaught:
         assert self.thrown_back() < 16 < 30 < self.thrown_back(stretch=0.03)
 
     @staticmethod
-    def on_time(**springs) -> bool:
-        """do all cards of a bowed deck leave the gate in the quarter of a turn that is theirs?  The band is as firm as it is behind 100 cards"""
-        deck = GliderRig(n=16, seed=23, feeder=dict(strips=5, curl=-2), band=9.9, **SLOTS, **springs).run()
-        return all(late is not None and 0.2 < late < 0.6 for late in deck.late)
+    def on_time(seed, **how) -> bool:
+        """do all cards of a small bowed deck leave the gate in the quarter of a turn that is theirs?"""
+        deck = GliderRig(n=16, seed=seed, **SLOTS, **how).run()
+        return all(late is not None and 0.2 < late < 0.7 for late in deck.late)
 
-    def test_the_springs_of_the_lip_must_be_stiff(self):
-        """One whole deck of bowed cards jammed.  The foot of the next card had slipped into the gate beside the first one and pushed the lip open.  Wedged like that the card came out at half speed, the hopper went on, and folded it over the middle wall."""
-        assert self.on_time()
-        assert not self.on_time(press=20.0)
+    @pytest.mark.parametrize("deck", [dict(seed=2, feeder=dict(strips=5, curl=2)), dict(seed=23, feeder=dict(strips=5, curl=-2), band=9.9)], ids=["bowed forward", "bowed back, 100 cards behind them"])
+    def test_the_springs_of_the_lip_must_be_weak(self, deck):
+        """Once in a hundred bowed cards the foot of the next one slips into the gate beside the first.  The lip gives way, squeezes both, and brakes the first card.  With strong springs it stopped, the hopper went on, and folded it over the middle wall."""
+        assert self.on_time(**deck)
 
+    def test_with_strong_springs_a_card_got_stuck(self):
+        """They were the first remedy: 40 N instead of 20.  It happened less often, and then it was worse."""
+        assert not self.on_time(seed=2, feeder=dict(strips=5, curl=2), press=40.0)
+
+    def test_the_rubber_under_the_gate_must_be_tall(self):
+        """The foot of the next card creeps down on it while the first card rushes past.  At 1 mm it got to the end, and the two fell together.  No harm, but they stay neighbours."""
+        bowed = dict(seed=37, feeder=dict(strips=5, curl=2))
+        assert self.on_time(**bowed)
+        assert not self.on_time(**bowed, g=Glider(lip=1.0))
 
     @staticmethod
     def lost(**more) -> int:

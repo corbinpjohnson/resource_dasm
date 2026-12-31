@@ -221,11 +221,14 @@ def floor():
         w = w.union(_tie(x, z)).union(_box(x - 3.4, x + 3.4, -y, y, z, -1).cut(rod(2.5, -99, 99, x, z)))
         w = w.cut(rod(PILOT / 2, -y - 1, -y + 11, x, z)).cut(rod(PILOT / 2, y - 11, y + 1, x, z))
     for c in TONGUES:
-        w = w.cut(_box(-5, 26, c - 5.2, c + 5.2, -5, 1)).union(_prism_y([(38, -1), (38, -9), (42, -9), (50, -1)], c - 5, c + 5)).union(_stud(38.5, c, -5.6, 3.5, -1))
+        w = w.cut(_box(-5, LEG[1] + G.yields + 0.1, c - 5.2, c + 5.2, -5, 1)).union(_prism_y([(38, -1), (38, -9), (42, -9), (50, -1)], c - 5, c + 5)).union(_stud(38.5, c, -5.6, 3.5, -1))
+        for s in (-1, 1):                                                   # and there the lip stops: the springs press its ears against these ribs.  Without them they would press it across the gate
+            w = w.union(_box(LEG[0] - 3.0, LEG[0], *sorted((c + s * 5.3, c + s * 7.4)), -8.0, -1.0))
     return w
 
 
 TONGUES = (-34, -12, 12, 34)       # y, the middle of each
+LEG = (20.0, 24.0)                 # x: the lip has a leg under each tongue, with an ear on both sides
 
 
 def _stud(x, y, z, long, way=1):
@@ -234,12 +237,13 @@ def _stud(x, y, z, long, way=1):
 
 
 def lip(gate=G.gate):
-    """The far edge of the gate: a slick slope, and under its nose a strip of rubber, 1 mm thick, on a step.  Four springs press it forward."""
+    """The far edge of the gate: a slick slope, and under its nose a strip of rubber, 1 mm thick, on a step.  Four weak springs press it forward."""
     (bx, bz), y, x = G.bevel, CHEEK - 0.25, gate
     low = -bz - G.nose - G.lip
-    w = _prism_y([(x, -bz), (x + bx, 0), (x + bx + 0.4, 0), (x + bx + 0.4, -2), (x + 2.6, low), (x + 1, low), (x + 1, -bz - G.nose), (x, -bz - G.nose)], -y, y)
+    w = _prism_y([(x, -bz), (x + bx, 0), (x + bx + 0.4, 0), (x + bx + 0.4, -2), (x + 2.0, low), (x + 1, low), (x + 1, -bz - G.nose), (x, -bz - G.nose)], -y, y)
     for c in TONGUES:
-        w = w.union(_box(x + bx - 0.5, 24, c - 5, c + 5, -2, 0)).union(_box(20, 24, c - 5, c + 5, -9, -1)).union(_stud(23.5, c, -5.6, 3.5))
+        w = w.union(_box(x + bx - 0.5, 24, c - 5, c + 5, -2, 0)).union(_box(*LEG, c - 5, c + 5, -9, -1)).union(_stud(LEG[1] - 0.5, c, -5.6, 3.5))
+        w = w.union(_prism_x([(c - 4.9, -2.1), (c - 7.4, -4.6), (c - 7.4, -9), (c + 7.4, -9), (c + 7.4, -4.6), (c + 4.9, -2.1)], *LEG))
     return w
 
 
@@ -265,6 +269,8 @@ def sole_right():
         w = w.union(_tie(*c, 3.4)).union(_box(c[0] - 3.4, c[0] + 3.4, -CHEEK + 0.1, CHEEK - 0.1, SOLE + 0.5, c[1]).cut(rod(2.5, -99, 99, *c)))
         for s in (-1, 1):
             w = w.cut(rod(PILOT / 2, *span(s, CHEEK - 11, CHEEK + 1), *c))
+    for c in TONGUES:                                                       # a shelf for each leg of the lip: it slides on them, and cannot fall
+        w = w.union(_box(LEG[0] - 0.4, TIES["sole_right"][0][0], c - 2, c + 2, SOLE + 0.5, -9.1))
     return w
 
 
@@ -335,6 +341,19 @@ def small_band():
 
 
 # ------------------------------------------------------------- the gate
+EARS = (4.0, 4.0)                  # mm high, and wide: at the foot the strips have an ear on both sides.  The small band draws them back until the ears lie in two pockets of the guard, and there both have one face
+
+
+def _ear(h) -> float:
+    """x of the back of an ear, so high above the floor.  It slopes the way in which the strips come into the guard: so they slide on it to their place, and stop there."""
+    return _face(EARS[0]) - 0.6 + (h - EARS[0]) * IN[0] / IN[1]
+
+
+def _face(h) -> float:
+    """x of that face, so high above the floor: the wall is hollow."""
+    return -(G.hollow + 1.5) * max(0.0, h - G.low) / G.steep
+
+
 def guard():
     """The wall in front of the deck, above the strips.  Its face is hollow, so that a bent deck keeps its bow.  At the top it comes forward on both sides:
     there the deck is dropped in, a little behind it.  And its foot, beside the strips.  Printed upside down."""
@@ -345,6 +364,8 @@ def guard():
         w = w.union(_prism_y([(-1, G.eaves[1]), (G.eaves[0], G.eaves[1]), (G.eaves[0], G.eaves[1] + 0.4), (1.6, CROWN), (-1, CROWN)], *span(s, TABS[1] + 1, y)))
         w = w.cut(_box(-99, 99, *span(s, TABS[0] - 1, TABS[1] + 1), G.roof[1] - 0.3, 99))
         w = w.union(_prism_y([(0, G.foot), (0, G.low), (-G.hollow, G.low + G.steep * G.hollow / (G.hollow + 1.5)), (-G.hollow, low + 1), (back, low + 1), (back, G.low + G.steep), (-1.7, G.low), (-1.7, G.foot)], *span(s, G.corner, y)))
+        w = w.union(_prism_y([(_ear(G.foot) - 1.8, G.foot), (_ear(G.foot), G.foot), (_face(9.0), 9.0), (_face(9.0) - 2.0, 9.0)], *span(s, G.corner, G.corner + EARS[1] + 1.8)))
+        w = w.cut(_prism_y([(9, G.foot - 1), (_ear(G.foot - 1), G.foot - 1), (_ear(EARS[0] + 0.3), EARS[0] + 0.3), (9, EARS[0] + 0.3)], *span(s, G.corner - 1, G.corner + EARS[1] + 0.3)))         # a pocket for an ear of the strips
     for (x, z), y0 in zip(TIES["guard"], (TABS[1] + 1, 34.0)):
         for s in (-1, 1):
             w = w.union(rod(3.2, *span(s, y0, y), x, z).union(_box(x, back + 0.1, *span(s, y0, y), z - 3.2, z + 3.2)))
@@ -362,10 +383,10 @@ def strips():
     A full pin in the drum pushes the foot of their arm: then they come forward, hold the deck off the rubber, and close the gate."""
     x, z = STRIPS
     w = rod(4.3, -CHEEK + 0.3, CHEEK - 0.3, x, z).union(rod(3.0, -FACE + 0.1, FACE - 0.1, x, z))
-    face = lambda h: -(G.hollow + 1.5) * (h - G.low) / G.steep              # noqa: E731
     for s in (-1, 1):
-        shape = [(0, G.foot), (0, G.low), (face(20.0), 20.0), (x + 4.4, z), (x, z + 4), (x - 3, z - 3), (-3.6, 9), (-1.8, G.low), (-1.8, G.foot)]
+        shape = [(0, G.foot), (0, G.low), (_face(20.0), 20.0), (x + 4.4, z), (x, z + 4), (x - 3, z - 3), (-3.6, 9), (-1.8, G.low), (-1.8, G.foot)]
         w = w.union(_prism_y(shape, *span(s, G.grip / 2 + 1.5, G.corner - 0.5)))
+        w = w.union(_prism_y([(0, G.foot), (0, G.low), (_face(EARS[0]), EARS[0]), (_ear(EARS[0]), EARS[0]), (_ear(G.foot), G.foot)], *span(s, G.corner - 0.6, G.corner + EARS[1])))
     low = z - LEVER                                                         # the lever for that band, with a notch
     w = w.union(_box(x - 1.6, x + 1.6, *PULLS, low - 2.0, z)).cut(_box(x + 1.0, x + 9, *PULLS, low - 0.8, low + 0.8))
     foot, (b0, b1) = _foot(), _groove(-0.2)
@@ -840,7 +861,7 @@ def assembly() -> list:
     near, far, left, right, under, over = (0, 1, 0), (0, -1, 0), (-1, 0, 0), (1, 0, 0), (0, 0, -1), (0, 0, 1)
     pins_ = tuple(f"pin{i}" for i in range(TOMBOLA.pins))
     first = [
-        Step("Four small springs on the pins of the floor.  Push the lip into the slots.", ("lip",), left, ("floor",)),
+        Step("The floor upside down.  The lip into its slots, then four soft springs between the pins.", ("lip",), under, ("floor",)),
         Step("The strips into the guard.  Their foot goes in through the slanting slot.", ("strips",), (IN[0], 0, IN[1]), ("guard",)),
         Step("Lay the shoe on the left sole.", ("shoe",), over, ("sole_left",)),
         Step("Silicone tube on the steel rod.  Lay it on the right sole.", ("rod", "sleeves"), over, ("sole_right",))]
@@ -851,7 +872,7 @@ def assembly() -> list:
         ("The right sole with the rod.", ("sole_right", "rod", "sleeves"), near),
         ("The left sole with the shoe, from below.", ("sole_left", "shoe"), under),
         ("The front, with three springs between it and the shoe.", ("front",), left),
-        ("The floor with the lip.", ("floor", "lip"), right),
+        ("The floor with the lip.", ("floor", "lip"), near),
         ("The plate: hold it where the cheek has a gap for its arm.", ("plate",), near),
         ("The near cheek on top.  Eight screws on each side.", ("cheek_near",), near),
         ("A spool, its screw a little loose.", ("spool_near",), near),

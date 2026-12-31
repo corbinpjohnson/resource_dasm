@@ -52,6 +52,8 @@ class Glider(Wheel):
     ridge: float = 66.0            # mm high: a low wall in the middle of each slot, between its two piles.  Without it a bent card, or the first one, falls over to the other side and lies across the slot
     half: float = 1.2              # mm: its thickness ...
     edge: tuple = (12.0, 0.5)      # mm: ... but the uppermost part is only so thick.  To the left and to the right of it cards come down, and the foot of a bent one swings to the side
+    lip: float = 1.8               # mm high is the strip of rubber under the gate.  Beside a card that rushes past, the foot of the next one creeps down on it: at 1.0 mm it reached the end, and two cards fell together
+    yields: float = 1.4            # any further back, and the strip would touch the puller
     roof: tuple = (6.0, 67.8, 0.8)
     eaves: tuple = (3.3, 67.8)
     toe: tuple = (10.0, 4.5)       # mm: from so high the low wall gets wider towards the floor, by so much on each side, like a steep roof.  A leaning card pushes its own foot away from its wall.  Here the next one slides down and pushes the feet back
@@ -116,7 +118,7 @@ class GliderRig(WheelRig):
     g: Glider = Glider()
     hand: Turn = Turn()
     pinch: float = 12.0
-    press: float = 40.0            # N, the springs of the lip.  A single card does not touch it.  With 20 the foot of the next bowed card slipped in beside the first one now and then and braked it: the hopper went on and folded the card over the middle wall, one bowed deck in some twenty
+    press: float = 10.0            # N, the springs of the lip.  A single card does not touch it.  Now and then the foot of the next card slips in beside it, whatever the springs do.  Then the lip squeezes both, and that holds the first one back with 0.4 of this force; the puller has 15 N.  With 40 the card stopped, and the hopper folded it over the middle wall.  With 10 it does not even get late
     stretch: float = 0.08          # N/mm: so much more the rubber bands pull behind a thicker deck: 5 N at the end, 12 N with 140 cards.  With 0.03 a fast hand threw a full hopper to and fro so hard that the deck left the guard, and a card fell in front of it
     cover: float = 0.28            # friction of the tray's floor: soft foam under smooth tape.  The feet of the cards must slide a little, or the piles lean and get too wide (0.5: 140 cards do not fit)
     chance: float = 0.82           # 9 of the 11 pins in the drum are slim: they give a card
