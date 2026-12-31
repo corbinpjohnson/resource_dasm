@@ -318,7 +318,20 @@ def front():
     w = w.cut(rod(PILOT / 2, -y - 1, -y + 11, x, zt)).cut(rod(PILOT / 2, y - 11, y + 1, x, zt))
     for c in PUSH:
         w = w.union(_stud(LEFT + 2.5, c, z, 3.0))
-    return w
+    (y0, y1), top = PULLS, zt + 3.4                                         # on the bar a hook for the small rubber band of the strips.  One gets at it from outside
+    return w.union(_box(x - 1.6, x + 1.2, y0, y1, zt, top + 3.6)).union(_box(x - 3.4, x + 1.2, y0, y1, top + 2.4, top + 3.6))
+
+
+PULLS = (29.6, 33.2)               # y: there a small rubber band draws the strips back ...
+LEVER = 14.0                       # mm: ... by a lever, so long
+OPEN = 30.0 / LEVER                # N: so hard (GliderRig.brace)
+
+
+def small_band():
+    """From the lever of the strips to the hook on the front."""
+    (y0, y1), (x, z), (xf, zf) = PULLS, (STRIPS[0] + 1.7, STRIPS[1] - LEVER), (TIES["front"][0][0] - 2.3, TIES["front"][0][1] + 4.6)
+    sides = plank((x, z), (xf, zf), 0.5, y0 - 1.2, y0 - 0.2).union(plank((x, z), (xf, zf), 0.5, y1 + 0.2, y1 + 1.2))
+    return sides.union(rod(0.5, y0 - 1.2, y1 + 1.2, x, z)).union(rod(0.5, y0 - 1.2, y1 + 1.2, xf, zf))
 
 
 # ------------------------------------------------------------- the gate
@@ -353,6 +366,8 @@ def strips():
     for s in (-1, 1):
         shape = [(0, G.foot), (0, G.low), (face(20.0), 20.0), (x + 4.4, z), (x, z + 4), (x - 3, z - 3), (-3.6, 9), (-1.8, G.low), (-1.8, G.foot)]
         w = w.union(_prism_y(shape, *span(s, G.grip / 2 + 1.5, G.corner - 0.5)))
+    low = z - LEVER                                                         # the lever for that band, with a notch
+    w = w.union(_box(x - 1.6, x + 1.6, *PULLS, low - 2.0, z)).cut(_box(x + 1.0, x + 9, *PULLS, low - 0.8, low + 0.8))
     foot, (b0, b1) = _foot(), _groove(-0.2)
     stem = _on(TOMBOLA.r - 5.2, TOMBOLA.feel)
     y0, y1 = COVER[1] + 0.4, COVER[1] + 4.4
@@ -459,7 +474,7 @@ def disc(turn=90.0):
     for i in range(CLICKS):
         one = cq.Workplane("XY").polyline(_click()).close().extrude((RATCHET[1] - RATCHET[0]) / 2, both=True).translate((0, 0, -sum(RATCHET) / 2))
         w = w.cut(one.rotate((0, 0, 0), Y, 360 / CLICKS * i - _mate(DISC, _pawl_at())))             # with the pin on top the pawl is in one of them
-    w = w.union(rod(PIN, y1 - 0.1, POST[1] + 0.3, r, 0)).union(_box(r - 2.8, r + 2.8, y1, ARM[1] - 1.3, -2.8, 2.8)).cut(rod(PILOT / 2, y0 + 0.8, 99, r, 0))
+    w = w.union(rod(PIN, y1 - 0.1, POST[1] + 0.3, r, 0)).union(_block(r, 2.8, y1, ARM[1] - 1.3)).cut(rod(PILOT / 2, y0 + 0.8, 99, r, 0))
     return _turned(w, turn).translate((DISC[0], 0, DISC[1]))
 
 
@@ -473,12 +488,17 @@ def _turned(w, deg):
     return w.rotate((0, 0, 0), Y, -deg)
 
 
+def _block(r, half, y0, y1):
+    """The square end of the disc's pin, or the hole for it.  One corner is missing: the arm goes on it in one way only."""
+    return _box(r - half, r + half, y0, y1, -half, half).cut(_prism_y([(r + half + 1, half - 2.0), (r + half + 1, half + 1), (r + half - 3.0, half + 1)], y0 - 1, y1 + 1))
+
+
 def crank_arm(turn=90.0):
     """From the pin to the knob.  It passes in front of the post.  A square block on the disc turns it."""
     y0, y1 = ARM
     r, k = G.sway, at(HAND, LEAD)
     w = plank((r, 0), k, 7.0, y0, y1).union(rod(7.0, y0, y1, r, 0)).union(rod(7.0, y0, y1, *k))
-    w = w.cut(_box(r - 2.95, r + 2.95, y0 - 1, y1 - 1.2, -2.95, 2.95)).cut(rod(SCREW / 2, y0 - 1, 99, r, 0)).cut(bite(k, y0 - 1, y1 + 1))
+    w = w.cut(_block(r, 2.95, y0 - 1, y1 - 1.2)).cut(rod(SCREW / 2, y0 - 1, 99, r, 0)).cut(bite(k, y0 - 1, y1 + 1))
     w = w.union(rod(STUB, y1 - 0.1, KNOB - 5.2, *k).cut(bite(k, y0, 99)))
     return _turned(w, turn).translate((DISC[0], 0, DISC[1]))
 
@@ -731,7 +751,7 @@ def post():
 
 # ------------------------------------------------------------- everything
 HOPPER = ("cheek_near", "cheek_far", "cap", "floor", "lip", "sole_right", "sole_left", "shoe", "front", "guard", "strips", "roller", "big_gear", "puller_gear",
-          "disc", "crank_arm", "knob", "drum", "drum_gear", "idler0", "idler1", "spool_near", "spool_far", "plate", *(f"pin{i}" for i in range(TOMBOLA.pins)), "rod", "sleeves", "tread", "band_near", "band_far")
+          "disc", "crank_arm", "knob", "drum", "drum_gear", "idler0", "idler1", "spool_near", "spool_far", "plate", *(f"pin{i}" for i in range(TOMBOLA.pins)), "rod", "sleeves", "tread", "band_near", "band_far", "band_strips")
 
 
 def pieces() -> dict:
@@ -758,7 +778,7 @@ def bought() -> dict:
     """What is not printed, as solids in their places."""
     sleeves = cq.Workplane(obj=cq.Compound.makeCompound([rod(G.puller, a, b, *PULLER).cut(rod(ROD / 2, a - 1, b + 1, *PULLER)).val() for a, b in G.bands]))
     tread = _turned(_prism_y(_tread() + _tread(-2.95)[::-1], -G.grip / 2, G.grip / 2), START).translate((ROLLER[0], 0, ROLLER[1]))
-    return {"rod": rod(ROD / 2, -FACE + 0.1, NEAR1[1], *PULLER), "sleeves": sleeves, "tread": tread, "band_near": band(1), "band_far": band(-1)}
+    return {"rod": rod(ROD / 2, -FACE + 0.1, NEAR1[1], *PULLER), "sleeves": sleeves, "tread": tread, "band_near": band(1), "band_far": band(-1), "band_strips": small_band()}
 
 
 def built() -> dict:
@@ -816,42 +836,45 @@ class Step(NamedTuple):
 
 
 def assembly() -> list:
-    """How to put it together: everything comes from one side, straight.  Four small groups first; then the hopper grows on its far cheek, which lies on the table; then the frame; then both together.  The rubber bands last."""
+    """How to put it together: everything comes from one side, straight.  Four small groups first; then the hopper grows on its far cheek; then the frame; then both together.  glider_build.py draws it."""
     near, far, left, right, under, over = (0, 1, 0), (0, -1, 0), (-1, 0, 0), (1, 0, 0), (0, 0, -1), (0, 0, 1)
     pins_ = tuple(f"pin{i}" for i in range(TOMBOLA.pins))
     first = [
-        Step("Four small springs on the floor's pins; push the lip into its slots.", ("lip",), left, ("floor",)),
-        Step("The strips into the guard: the foot of their arm goes through the slanting slot of its little wall.", ("strips",), (IN[0], 0, IN[1]), ("guard",)),
+        Step("Four small springs on the pins of the floor.  Push the lip into the slots.", ("lip",), left, ("floor",)),
+        Step("The strips into the guard.  Their foot goes in through the slanting slot.", ("strips",), (IN[0], 0, IN[1]), ("guard",)),
         Step("Lay the shoe on the left sole.", ("shoe",), over, ("sole_left",)),
-        Step("Push three pieces of silicone tube on the steel rod, and lay it between the fingers of the right sole.", ("rod", "sleeves"), over, ("sole_right",))]
+        Step("Silicone tube on the steel rod.  Lay it on the right sole.", ("rod", "sleeves"), over, ("sole_right",))]
     plan = [
-        ("The far cheek lies on the table, smooth side up.  The drum goes into its hole, the open side up, and the 11 pins into the drum.", ("drum", *pins_), near),
-        ("Guard and strips on top.  Hold the strips forward, then their foot fits into the drum.", ("guard", "strips"), near, 2.8),
-        ("The roller with its foam: the small gear goes through the cheek, the bare side looks at the strips.", ("roller", "tread"), near),
+        ("Lay the far cheek down.  The drum into its hole, open side up.  11 pins into the drum.", ("drum", *pins_), near),
+        ("Guard and strips on top.  Hold the strips forward, then their foot fits in.", ("guard", "strips"), near, 2.8),
+        ("The roller with its foam.  Its bare side looks at the strips.", ("roller", "tread"), near),
         ("The right sole with the rod.", ("sole_right", "rod", "sleeves"), near),
         ("The left sole with the shoe, from below.", ("sole_left", "shoe"), under),
         ("The front, with three springs between it and the shoe.", ("front",), left),
         ("The floor with the lip.", ("floor", "lip"), right),
-        ("The plate: there where the cheek has a gap for its arm.", ("plate",), near),
-        ("The near cheek, over the other arm of the plate.  Eight screws on each side.", ("cheek_near",), near),
-        ("On the near side: a spool on the upper hole,", ("spool_near",), near), ("and the gears of roller and puller, in one go.", ("big_gear", "puller_gear"), near),
-        ("The crank disc: when its pin is on top, one of its dots must lie beside the dot of the roller's gear.  The cap holds it.", ("disc",), near), ("", ("cap",), near),
-        ("On the far side: the gear of the drum.  One of its dots looks at the dot on the end of the roller.", ("drum_gear",), far),
-        ("The two small gears between them, and the other spool.", ("idler0",), far), ("", ("idler1",), far), ("", ("spool_far",), far)]
+        ("The plate: hold it where the cheek has a gap for its arm.", ("plate",), near),
+        ("The near cheek on top.  Eight screws on each side.", ("cheek_near",), near),
+        ("A spool, its screw a little loose.", ("spool_near",), near),
+        ("The gears of roller and puller together.  A drop of glue on the rod.", ("big_gear", "puller_gear"), near),
+        ("The crank disc: turn its pin to the top.", ("disc",), near), ("The cap holds it.", ("cap",), near),
+        ("The gear of the drum.", ("drum_gear",), far),
+        ("A small gear, its screw a little loose.", ("idler0",), far), ("The other small gear.", ("idler1",), far), ("The other spool, its screw a little loose.", ("spool_far",), far)]
     hopper, there = [], ("cheek_far",)
     for what, some, way, *shut in plan:
         hopper.append(Step(what, some, way, there, *shut))
         there += some
     frame_ = ("frame", "tongue", "far_side")
+    turning = ("post", "crank_arm", "knob")
     return [*first, *hopper,
             Step("Now the frame.  The middle wall comes from inside, its two screws from outside.", ("tongue",), far, frame_[:1]),
             Step("The far side, with six screws.", ("far_side",), far, frame_[:2]),
-            Step("Push the hopper on the frame, from the end where the frame is longer.", there, right, frame_),
-            Step("The post, over the pin of the disc.  Its three screws come from inside.", ("post",), near, there + frame_),
-            Step("Crank arm and knob.  Seen from the front the crank turns to the left, and the knob goes ahead of the pin.", ("crank_arm",), near, there + frame_ + ("post",)),
-            Step("", ("knob",), near, there + frame_ + ("post", "crank_arm")),
-            Step("The tray, from the far side.", ("tray",), far, there + frame_ + ("post", "crank_arm", "knob")),
-            Step("Last the rubber bands: from the peg at the back of the cheek round the spool to the arm of the plate.", ("band_near", "band_far"), over, there + frame_ + ("post", "crank_arm", "knob", "tray"))]
+            Step("Push the hopper on the frame, from the longer end.", there, right, frame_),
+            Step("The post, over the pin of the disc.  Three screws from inside.", turning[:1], near, there + frame_),
+            Step("The crank arm.", turning[1:2], near, there + frame_ + turning[:1]),
+            Step("The knob.", turning[2:], near, there + frame_ + turning[:2]),
+            Step("The tray, from the far side.", ("tray",), far, there + frame_ + turning),
+            Step("A small rubber band, from the lever of the strips to the hook on the front.", ("band_strips",), left, there + frame_ + turning + ("tray",)),
+            Step("Two long ones: from the peg round the spool to the arm of the plate.", ("band_near", "band_far"), over, there + frame_ + turning + ("tray", "band_strips"))]
 
 
 def way_in(found: dict, step: Step, away=(0.5, 1.5, 4.0, 9.0, 20.0, 45.0, 90.0)) -> list:

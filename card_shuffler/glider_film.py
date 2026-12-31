@@ -29,7 +29,7 @@ from wheel_film import BLUE, DARK, GREEN, ORANGE, RED, RUBBER, STEEL, TEAL, VIOL
 CARD = GliderRig().rig().d
 COLOUR = {"frame": TEAL, "far_side": TEAL, "post": TEAL, "tongue": TEAL, "tray": ORANGE, "cheek_near": VIOLET, "cheek_far": VIOLET, "cap": DARK, "floor": VIOLET, "lip": RED, "sole_right": VIOLET,
           "sole_left": VIOLET, "shoe": GREEN, "front": VIOLET, "guard": VIOLET, "strips": GREEN, "roller": DARK, "big_gear": DARK, "puller_gear": DARK, "disc": BLUE, "crank_arm": BLUE, "knob": DARK, "drum": BLUE, "drum_gear": BLUE,
-          "idler": DARK, "spool_near": GREEN, "spool_far": GREEN, "plate": DARK, "pin": STEEL, "rod": STEEL, "sleeves": RUBBER, "tread": RUBBER, "band_near": RUBBER, "band_far": RUBBER}
+          "idler": DARK, "spool_near": GREEN, "spool_far": GREEN, "plate": DARK, "pin": STEEL, "rod": STEEL, "sleeves": RUBBER, "tread": RUBBER, "band_near": RUBBER, "band_far": RUBBER, "band_strips": RUBBER}
 GLASS = {"cheek_near", "post", "disc", "crank_arm", "frame", "big_gear", "far_side"}    # what stands between the eye and the cards
 SUN = (260, 480, 620)               # it shines on the side of the crank
 FULL = ("pin1", "pin7")             # these two pins are full: no card

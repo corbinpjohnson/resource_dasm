@@ -192,7 +192,7 @@ const pen=document.createElement('canvas').getContext('2d');
 
 
 def shoot(three_js: str, todo: list, made: list, thick, d, out: str, workers: int = 4, table: float = -26, sheet: bool = False, sharp: float = 1.0, sun=None) -> int:
-    """Draw the pictures in a browser and make a film of them, or with `sheet` one page of them.  Also used by row_film.py."""
+    """Draw the pictures in a browser and make a film of them, or with `sheet` one page of them ("3x8": so many side by side and so many rows).  Also used by row_film.py."""
     from animate import SHOOT
     with tempfile.TemporaryDirectory() as tmp:
         D = Path(tmp)
@@ -206,7 +206,7 @@ def shoot(three_js: str, todo: list, made: list, thick, d, out: str, workers: in
             jobs.append(subprocess.Popen(["node", str(D / "shoot.js"), tmp, str(w), str(sharp)]))
         if any([j.wait() for j in jobs]):
             raise RuntimeError("the browser could not draw the film")
-        how = (["-vf", "scale=960:-1,tile=2x5", "-frames:v", "1"] if sheet else
+        how = (["-vf", f"scale=960:-1,tile={'2x5' if sheet is True else sheet + ':color=0xeef0ee'}", "-frames:v", "1"] if sheet else
                ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "21", "-preset", "slow", "-movflags", "+faststart"])
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", str(D / "%05d.jpg"), *how, out], check=True)
     return len(todo)

@@ -19,7 +19,7 @@ import math
 import random
 import sys
 from bisect import bisect_left
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from pathlib import Path
 
@@ -477,6 +477,25 @@ def line(r) -> str:
     late = [x for x in r.late if x is not None]
     return (f"dealt {len(r.out)}/{r.n-r.already}, late max {max(late, default=0)}, not in a slot {r.wrong[:9]}, other pile {r.astray[:12]}, proud {[(k, round(r.proud[k])) for k in r.high][:9]}, misplaced {r.misplaced} | "
             f"lean {r.deck['lean']:.0f} high {r.deck['high']:.1f} long {r.deck['long']:.0f} | {r.time:.1f} s{' UNSTABLE' if r.unstable else ''}")
+
+
+PLAY = {                           # so far a printed and bought part may be off.  First what the printer and the screws do, mm and degrees ...
+    "gate": 0.12, "poke": 0.2, "roller": 0.2, "open": 0.15, "room": 0.15, "nip": 0.3, "lift": 0.2, "ledge": 0.05, "half_at": 0.6, "half_foot": 0.6, "outer": 0.6, "floor_": 0.5, "under": 0.3, "aim": 2.5}
+ABOUT = {                          # ... then what springs, rubber, foam, tape and sleeves do, as a part of what is written on the packet
+    "band": 0.25, "stretch": 0.25, "press": 0.25, "pinch": 0.25, "brace": 0.3, "cover": 0.2, "rails": 0.3, "drag": 0.4, "bends": 0.5, "plate": 0.2}
+ABOUT_THE_GLIDER = {"slick": 0.3, "cork": 0.2, "holds": 0.2, "heavy": 0.1}
+ABOUT_THE_CARDS = {"mu": 0.25, "rubber": 0.2, "mu_print": 0.2}
+
+
+def as_printed(seed: int, much: float = 1.0) -> dict:
+    """One machine as it comes from a printer and a shop, and one hand: every measure and every force is a little off, each by chance.  For GliderRig(**as_printed(3))."""
+    rng = random.Random(f"printed {seed}")
+    off = lambda by: much * rng.uniform(-by, by)                            # noqa: E731
+    g, rig, cards = Glider(), GliderRig(), Rig()
+    machine = {k: getattr(g, k) + off(by) for k, by in PLAY.items()} | {k: getattr(g, k) * (1 + off(by)) for k, by in ABOUT_THE_GLIDER.items()}
+    return {"g": replace(g, **machine), "seed": seed, "hand": Turn(deal=2.1 + off(0.5), weight=0.5 + off(0.2), firm=80 + off(30)),
+            **{k: getattr(rig, k) * (1 + off(by)) for k, by in ABOUT.items()},
+            "feeder": {k: getattr(cards, k) * (1 + off(by)) for k, by in ABOUT_THE_CARDS.items()} | {"card_t": 0.58 + off(0.05)}}
 
 
 if __name__ == "__main__":

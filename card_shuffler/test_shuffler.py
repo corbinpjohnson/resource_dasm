@@ -4055,7 +4055,7 @@ class TestTheGlidersParts:
     def meant(pair) -> bool:
         """The foot of the strips lies on a thick pin, and rubber gives way."""
         a, b = sorted(pair, key=lambda n: not n.startswith("pin"))
-        return a.startswith("pin") and b == "strips" or "tread" in pair
+        return a.startswith("pin") and b == "strips" or "tread" in pair or pair == {"band_strips", "strips"}
 
     # by hand: a machine whose parts all fit can still be impossible to put together
     def test_every_piece_can_be_brought_to_its_place(self, glider_solids):
@@ -4070,7 +4070,17 @@ class TestTheGlidersParts:
         for step in steps:
             there |= set(step.to) | set(step.pieces)
         assert there == set(glider_solids)
-        assert set(steps[-1].to) == there - {"band_near", "band_far"}       # they come last
+        assert [n for step in steps[-2:] for n in step.pieces] == ["band_strips", "band_near", "band_far"]                # they come last
+
+    def test_each_rubber_band_has_two_ends_to_hang_on(self, glider_solids):
+        """The strips' band had none in the first drawing: nobody misses that in a simulation, where a force needs no hook."""
+        import glider_print as P
+        parts = {n: glider_solids[n] for n in ("strips", "front", "plate", "cheek_near", "cheek_far", "spool_near", "spool_far")}
+        for band, ends in (("band_strips", ("strips", "front")), ("band_near", ("plate", "cheek_near", "spool_near")), ("band_far", ("plate", "cheek_far", "spool_far"))):
+            tight = [glider_solids[band].translate((dx, 0, dz)) for dx, dz in ((1.5, 0), (-1.5, 0), (0, 1.5), (0, -1.5))]           # a little to any side, and it touches what holds it
+            held = {n for t in tight for a, b, _ in P.clashes(parts | {"it": t}, least=0.05, of=("it",)) for n in (a, b)}
+            assert set(ends) <= held, band
+        assert P.OPEN * P.LEVER == pytest.approx(1000 * GliderRig().brace)
 
     def test_a_screwdriver_reaches_every_screw(self, glider_solids):
         """As soon as the parts are there that it holds together."""
@@ -4090,12 +4100,12 @@ class TestTheGlidersParts:
         assert P.clashes({"guard": guard, "strips": half_way}) == []
         assert P.clashes({"guard": guard, "strips": strips.translate((-6, 0, 0))}) != []
 
-    @pytest.mark.parametrize("on, gear", [("roller", "big_gear"), ("drum", "drum_gear")])
-    def test_a_gear_goes_on_its_shaft_in_one_way_only(self, glider_solids, on, gear):
+    @pytest.mark.parametrize("on, what, step", [("roller", "big_gear", 60), ("drum", "drum_gear", 60), ("disc", "crank_arm", 90)])
+    def test_what_turns_goes_on_its_shaft_in_one_way_only(self, glider_solids, on, what, step):
         """Six ways would be five wrong ones: the cards would come too soon or too late."""
         import glider_print as P
-        x, z = P.ROLLER if on == "roller" else P.DRUM
-        fits = [a for a in range(0, 360, 60) if P.clashes({"shaft": glider_solids[on], "gear": glider_solids[gear].rotate((x, 0, z), (x, 1, z), a)}) == []]
+        x, z = {"roller": P.ROLLER, "drum": P.DRUM, "disc": (P.DISC[0], P.DISC[1] + self.G.sway)}[on]
+        fits = [a for a in range(0, 360, step) if P.clashes({"shaft": glider_solids[on], "it": glider_solids[what].rotate((x, 0, z), (x, 1, z), a)}, least=0.2) == []]
         assert fits == [0]
 
     # the drive
@@ -4211,6 +4221,48 @@ class TestWhatTheGliderTaught:
         """One whole deck of bowed cards jammed.  The foot of the next card had slipped into the gate beside the first one and pushed the lip open.  Wedged like that the card came out at half speed, the hopper went on, and folded it over the middle wall."""
         assert self.on_time()
         assert not self.on_time(press=20.0)
+
+
+class TestHowTheGliderIsPutTogether:
+    """The film and the sheet of glider_build.py.  That each piece can really go that way is tested with the parts, above."""
+
+    @pytest.fixture
+    def stages(self):
+        import glider_build
+        return glider_build.stages()
+
+    def test_every_screw_comes_once_and_as_soon_as_its_two_parts_are_there(self, stages):
+        import glider_print as P
+        assert sorted(i for s in stages for i in s.screws) == list(range(len(P.screws())))
+        for s in stages:
+            assert all(set(P.screws()[i].parts) & set(s.step.pieces) for i in s.screws)
+
+    def test_a_step_shows_only_what_is_there_by_then(self, stages):
+        import glider_build as B
+        for s in stages:
+            seen = {n for n in B.shown(s, 0.0) if not n.startswith("screw")}
+            assert seen == {*s.step.to, *s.step.pieces}
+
+    def test_a_piece_comes_from_outside_and_ends_in_its_place(self, stages):
+        import glider_build as B
+        from glider_film import placed
+        for s in stages:
+            if not s.step.pieces:
+                continue
+            rest = placed({"crank": 0.0, "plate": 0.0 if "band_near" in s.step.pieces else B.P.ARMS, "strips": 0.0})
+            first, last = B.shown(s, 0.0), B.shown(s, s.lasts)
+            piece = s.step.pieces[0]
+            assert np.linalg.norm(np.subtract(first[piece][12:15], last[piece][12:15])) > 50
+            assert all(m[12:15] == pytest.approx(rest[n][12:15], abs=0.01) for n, m in last.items() if n in rest)
+
+    def test_there_is_time_to_read_what_it_says_and_to_see_it_happen(self, stages):
+        assert all(s.lasts >= max(s.moves if s.step.pieces else 0, 0.06 * len(" ".join(s.says))) for s in stages)
+        assert sum(s.lasts for s in stages) < 120
+
+    def test_the_two_places_where_a_tooth_matters_are_shown_from_near_by(self, stages):
+        """The roller has to keep step with the hopper, and with the pins."""
+        near_by = [s for s in stages if s.tags]
+        assert len(near_by) == 2 and all(s.view[2] < 200 for s in near_by)
 
 
 class TestTheGlidersFilm:
