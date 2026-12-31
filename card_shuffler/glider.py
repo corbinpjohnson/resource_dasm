@@ -19,13 +19,15 @@ class Glider(Wheel):
     slots: int = 0                 # = 2 * bays: so many cards in a turn of the crank
     sway: float = 46.0             # mm: the pin of the crank disc runs so far from its axle, and the hopper glides so far to both sides
     swap: tuple = (0.5, 0.6, 0.74, 0.92)       # of a round of the rubber: from the first to the second the strips go back, from the third to the fourth they come out.  So a pin and its lever do it (pindrum.py)
-    aim: float = 30.0              # degrees of the disc: the roller takes hold of a card so long before the hopper is over the middle of a slot
+    aim: float = 34.0              # degrees of the disc: the roller takes hold of a card so long before the hopper is over the middle of a slot
     faster: float = 58 / 11 * 6.6 / 18  # the puller's surface, compared with the roller's: teeth and radii
     puller: float = 6.6
     under: float = -18.4           # the top of the comb, below the floor of the hopper
     floor_: float = -88.0          # the cards in the slots stand here
     rib: tuple = (5.0, 1.2, 10.0)  # mm from the wall of the slot, thick, high: two in each slot.  They stop the foot of a card, and its top goes on and leans on the wall
     ridge: float = 0.0             # mm high: a low wall along the middle of the floor of each slot.  The foot of a card cannot run away over it, so a card in an empty slot does not lie down
+    grips: tuple = ()              # (mm, friction): a rough strip so wide along the middle of the floor of each slot, on a slick floor
+    gable: float = 0.0             # mm: the floor of a slot is a flat roof, so much higher in the middle than at the walls: the feet of the cards slide to the wall and not away from it
     crown: float = 73.0            # the machine ends so high: its guard ...
     chute: float = 5.0             # ... and the roof of the plate
     rocks: float = 33.0            # the rubber bands draw the plate at this height: they pass over the big gear
@@ -67,7 +69,7 @@ class GliderRig(WheelRig):
     g: Glider = Glider()
     hand: Turn = Turn()
     pinch: float = 12.0
-    cover: float = 0.5             # friction of the tray's floor: foam rubber.  On a slick floor the foot of the first card may slide across the slot, and the pile then leans over the whole slot
+    cover: float = 0.28            # friction of the tray's floor: soft foam under smooth tape.  The feet of the cards must slide a little, or the piles lean and get too wide (0.5: 140 cards do not fit)
     chance: float = 0.82           # 9 of the 11 pins in the drum are slim: they give a card
     spare: int = 5                 # places that go by after the last card
     brace: float = 0.03            # Nm: a light spring holds the strips open.  Only a full pin shuts them, by a lever, and it does not depend on any spring
@@ -123,6 +125,20 @@ class GliderRig(WheelRig):
         if g.ridge:
             comb += [box((p + q) / 2 - 0.6, (p + q) / 2 + 0.6, -hy - 1.2, hy + 1.2, zf - 1, zf + g.ridge) for p, q in zip(g.walls, g.walls[1:])]
         tray = [box(-L - 6, L + 6, -hy - 6, hy + 6, zf - 20, zf, pad)]
+        if g.grips:
+            wide, rough = g.grips
+            how = pad.replace(f'friction="{self.cover} ', f'friction="{rough} ')
+            c = [(p + q) / 2 for p, q in zip(g.walls, g.walls[1:])]
+            tray = [box(u, v, -hy - 6, hy + 6, zf - 20, zf, w) for u, v, w in
+                    [(-L - 6, c[0] - wide / 2, pad), *[(x - wide / 2, x + wide / 2, how) for x in c], *[(x + wide / 2, y - wide / 2, pad) for x, y in zip(c, c[1:])], (c[-1] + wide / 2, L + 6, pad)]]
+        if g.gable:
+            for p, q in zip(g.walls, g.walls[1:]):
+                a0, a1, c = p + g.rib[0], q - g.rib[0], (p + q) / 2
+                for u, v in ((a0, c), (c, a1)):
+                    h = (0, g.gable) if u == a0 else (g.gable, 0)
+                    l = math.hypot(v - u, g.gable)
+                    k_ = ((h[1] - h[0]) / l * 5, -(v - u) / l * 5)          # its axis lies 5 mm below its face
+                    tray.append(slab((u + k_[0], zf + h[0] + k_[1]), (v + k_[0], zf + h[1] + k_[1]), hy + 6, 10, pad))
         ends = "".join(f'<body name="end{s}"><joint name="end{s}" type="slide" axis="1 0 0"/>{heavy}{box(*sorted((s*(L+f+0.3), s*(L+f+4))), -hy-1, hy+1, zf+0.3, zf+55)}</body>' for s in (-1, 1))
         below, y_ = [], [((y0 + y1) / 2, (y1 - y0) / 2) for y0, y1 in g.fingers]
         back, tip = a.card_t + g.tooth, g.nip + 0.5
@@ -197,6 +213,7 @@ class GliderRig(WheelRig):
         fq, fv = joint("lifter")
         (dq, dv), ends = joint("down"), {s: joint(f"end{s}") for s in (-1, 1)}
         chunk, last, record, out, unstable, landed = max(1, round(0.001 / dt)), 0.0, [], {}, False, None
+        effort, (rv, pv_) = [], (named["roller"][1], named["puller"][1])
         stop = self.WAIT + len(u) * dt
         end = stop + 0.3 + (self.lift + self.push + 0.5 if self.upto == "deck" else 0)
         back = min(x + 25.0, max(g.bay, x + 14.0))
@@ -211,6 +228,7 @@ class GliderRig(WheelRig):
             q[:, :3] /= MM
             return q
         while sim.time < end and not (self.only and len(out) >= self.only):
+            work = 0.0
             for _ in range(chunk):
                 t = sim.time
                 i = int(round((t - self.WAIT) / dt))
@@ -235,6 +253,8 @@ class GliderRig(WheelRig):
                 elif sim.qpos[pq] < 0:
                     sim.qpos[pq], sim.qvel[pv] = 0, 0
                 mujoco.mj_step(m, sim)
+                work -= sim.qfrc_constraint[rv] + sim.qfrc_constraint[pv_] * g.roller * g.faster / g.puller
+            effort.append(work / chunk)
             if sim.time < last or sim.warning[mujoco.mjtWarning.mjWARN_BADQACC].number:
                 unstable = True
                 break
@@ -250,7 +270,7 @@ class GliderRig(WheelRig):
                 landed = self.sort(q, car[-1])
             last = sim.time
         q = places()
-        return Dealt(self.n, plan, out, *(landed or self.sort(q, car[-1])), unstable, self.gather(q, car[-1], sim.qpos[dq] / MM), self.already, self.due, len(u) * dt, record, thick, q)
+        return Dealt(self.n, plan, out, *(landed or self.sort(q, car[-1])), unstable, self.gather(q, car[-1], sim.qpos[dq] / MM), self.already, self.due, len(u) * dt, record, thick, q, np.array(effort))
 
     def sort(self, q, car) -> tuple:
         """([card -> (slot, side) or None], [how far the card's top stands out of the comb, mm])"""
@@ -290,6 +310,7 @@ class Dealt:
     record: list = field(repr=False)
     thick: list = field(repr=False)
     last: np.ndarray = field(default=None, repr=False)
+    effort: np.ndarray = field(default=None, repr=False)               # Nm: what the roller and the puller need, every millisecond, at the roller's shaft
 
     @property
     def late(self) -> list:
