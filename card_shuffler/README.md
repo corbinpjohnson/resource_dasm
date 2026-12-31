@@ -702,7 +702,7 @@ Others look whether each piece can be brought to its place past those that are t
 - Double-sleeved cards need another lip (`lip_double`, 4 g). It goes in the place of the other one.
 
       python glider.py "n=100, seed=1"                     # one whole deck, some minutes
-      python glider_print.py stl                           # its pieces, lying as they are printed
+      python glider_print.py out_glider                    # its pieces, lying as they are printed
       python glider_print.py --pins                        # the drum with its pins in the physics engine
       python glider_build.py THREE_JS --sheet glider_build.png          # how to put it together
       python glider_film.py --run run.npz 100 1 && python glider_film.py THREE_JS run.npz glider.mp4
