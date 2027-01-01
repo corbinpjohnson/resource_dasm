@@ -118,7 +118,7 @@ class Turn:
 class GliderRig(WheelRig):
     g: Glider = Glider()
     hand: Turn = Turn()
-    pinch: float = 12.0
+    pinch: float = 18.0            # N, the springs of the shoe: so hard it presses a card on the puller.  The next card and the guard hold that card back with 4 N, and with rough sleeves and strong bands with 7 N.  A puller with 12 N and a worn rubber slipped then: a card stayed halfway out, and the hopper struck it against a wall
     press: float = 10.0            # N, the springs of the lip.  A single card does not touch it.  Now and then the foot of the next card slips in beside it, whatever the springs do.  Then the lip squeezes both, and that holds the first one back with 0.4 of this force; the puller has 15 N.  With 40 the card stopped, and the hopper folded it over the middle wall.  With 10 it does not even get late
     lips: float = 0.005            # kg: the lip, solid, and its strip of rubber.  A card that is snatched along knocks it aside, and it must be back at once: at 10 g a second and a third card slipped through behind it
     band: float = 10.0             # N, the rubber bands draw the plate against the last card.  With 5 a worn roller slipped on the last cards of a deck: they came late, and some jammed
@@ -133,7 +133,7 @@ class GliderRig(WheelRig):
     brace: float = 0.03            # Nm: a light spring holds the strips open.  Only a full pin shuts them, by a lever, and it does not depend on any spring
     out: float = 1.0               # mm: at the height of the roller's axle a full pin pushes them so far out ...
     bends: float = 0.25            # ... less so much, because their arm bends against the deck
-    drag: float = 0.15             # Nm: so much the rollers and the drum need, on average, at the crank.  Most of it is a card's way out between the guard and the next one
+    drag: float = 0.27             # Nm: so much the rollers and the drum need, on average, at the crank.  A card on its way out rubs on the guard and on the next one (0.14), and on the shoe (0.09)
     rails: float = 0.3             # friction of the hopper on the frame, and of the pin in its slot 0.2
     air: float = 1.2               # kg/m3.  A card weighs 2 g: moving flat side on it is soon braked by the air, and so its top does not bounce back from the wall (0: as if there were none)
     lift: float = 0.6              # s, the top is lifted off
