@@ -161,6 +161,7 @@ class WheelRig:
     plate: float = 0.05            # kg
     felt: float = 0.0              # N, friction of the plate's guides.  It holds the deck when the band does not
     press: float = 20.0            # N, the springs of the lip.  With 8 a bowed card that goes through pushes it open, and the foot of the next one slips in: 2 of 32 bent decks
+    lips: float = 0.01             # kg: the far edge of the gate, which two cards together push aside
     lazy: float = 5.0              # N s/m, its damping
     pinch: float = 30.0            # N, the shoe
     brace: float = 0.4             # Nm, the spring on the strips.  With 0.25 the foot of a bent card in a thick deck holds them back once in 20 times: the gate stays open, and the card falls through where it likes
@@ -275,7 +276,7 @@ class WheelRig:
         l = math.hypot(bx, bz)
         q = (bz / l / 2, -bx / l / 2)                                   # the plates lie behind their faces
         hopper = [box(g.gate + bx, long, -hy - 1, hy + 1, -2, 0)]
-        lip = (f'<body name="lip"><joint name="lip" type="slide" axis="1 0 0" limited="true" solreflimit="{4*self.timestep} 1" range="0 {g.yields*MM}" damping="{self.lazy}"/><inertial pos="0 0 0" mass="0.01" diaginertia="1 1 1"/>'
+        lip = (f'<body name="lip"><joint name="lip" type="slide" axis="1 0 0" limited="true" solreflimit="{4*self.timestep} 1" range="0 {g.yields*MM}" damping="{self.lazy}"/><inertial pos="0 0 0" mass="{self.lips}" diaginertia="1 1 1"/>'
                + box(g.gate, g.gate + 1, -hy - 1, hy + 1, -bz - g.nose - g.lip, -bz - g.nose, f'friction="{g.holds} 0.001 0.0001" priority="1"') + (box(g.gate, g.gate + 1, -hy - 1, hy + 1, -bz - g.nose, -bz, tape) if g.nose else '') + slab((g.gate + q[0], -bz + q[1]), (g.gate + bx + q[0], q[1]), hy + 1, 1, tape) + '</body>')
         y = g.grip / 2 + 1.5
         foot = lambda y0, y1: "".join(box(-1.7, 0, *sorted((s * y0, s * y1)), g.foot, g.low, tape) + slab((-0.85, g.low), (-g.hollow - 2.35, g.low + g.steep), (y1 - y0) / 2, 1.7, tape, y=s * (y0 + y1) / 2) for s in (-1, 1))        # noqa: E731

@@ -44,13 +44,13 @@ class Glider(Wheel):
     heavy: float = 0.29            # kg: the hopper with all that rides on it, but no cards
     swap: tuple = (0.5, 0.6, 0.74, 0.92)       # of a round of the rubber: from the first to the second the strips go back, from the third to the fourth they come out.  So a pin and its lever do it (pindrum.py)
     gate: float = 0.86             # from the guard to the far edge.  At 0.92 two thin sleeves, a little bent, now and then went through together
-    aim: float = 19.5              # degrees of the disc: the roller takes hold of a card so long before the hopper is over the middle of a slot.  Later, and the hopper is already on its way back when it lets go of an outer card, which then leans the wrong way.  Earlier, and the card comes down on top of the low wall
+    aim: float = 20.5              # degrees of the disc: the roller takes hold of a card so long before the hopper is over the middle of a slot.  Later, and the hopper is already on its way back when it lets go of an outer card, which then leans the wrong way.  Earlier, and the card comes down on top of the low wall
     faster: float = 57 / 13 * 6.6 / 18  # 1.6: the puller's surface, compared with the roller's: teeth and radii.  At 2.0, and even at 1.8, a bent card now and then bounced up from the floor like a bow, and the hopper folded it over the middle wall
     puller: float = 6.6
     under: float = -18.4           # the top of the comb, below the floor of the hopper
     floor_: float = -92.3          # the cards in the slots stand here.  A bent card hops up some mm when it lands: its top must stay below the hopper, or that folds it over the wall
     rib: tuple = (3.5, 1.2, 10.0)  # mm from the wall of the slot, thick, high: two in each slot.  They stop the foot of a card, and its top goes on and leans on the wall
-    ridge: float = 60.0            # mm high: a low wall in the middle of each slot, between its two piles.  Without it a bent card, or the first one, falls over to the other side and lies across the slot.  It is lower than the cards: so the foot of the next one is past it sooner
+    ridge: float = 57.0            # mm high: a low wall in the middle of each slot, between its two piles.  Without it a bent card, or the first one, falls over to the other side and lies across the slot.  It is lower than the cards: so the foot of the next one is past it sooner
     half: float = 1.2              # mm: its thickness ...
     edge: tuple = (12.0, 0.5)      # mm: ... but the uppermost part is only so thick.  To the left and to the right of it cards come down, and the foot of a bent one swings to the side
     lip: float = 1.8               # mm high is the strip of rubber under the gate.  Beside a card that rushes past, the foot of the next one creeps down on it: at 1.0 mm it reached the end, and two cards fell together
@@ -120,7 +120,9 @@ class GliderRig(WheelRig):
     hand: Turn = Turn()
     pinch: float = 12.0
     press: float = 10.0            # N, the springs of the lip.  A single card does not touch it.  Now and then the foot of the next card slips in beside it, whatever the springs do.  Then the lip squeezes both, and that holds the first one back with 0.4 of this force; the puller has 15 N.  With 40 the card stopped, and the hopper folded it over the middle wall.  With 10 it does not even get late
-    stretch: float = 0.08          # N/mm: so much more the rubber bands pull behind a thicker deck: 5 N at the end, 12 N with 140 cards.  With 0.03 a fast hand threw a full hopper to and fro so hard that the deck left the guard, and a card fell in front of it
+    lips: float = 0.005            # kg: the lip, solid, and its strip of rubber.  A card that is snatched along knocks it aside, and it must be back at once: at 10 g a second and a third card slipped through behind it
+    band: float = 8.0              # N, the rubber bands draw the plate against the last card.  With 5 a worn roller slipped on the last cards of a deck: they came late, and some jammed.  From 7 to 9 none did
+    stretch: float = 0.08          # N/mm: so much more the rubber bands pull behind a thicker deck: 8 N at the end, 15 N with 140 cards.  With 0.03 a fast hand threw a full hopper to and fro so hard that the deck left the guard, and a card fell in front of it
     cover: float = 0.28            # friction of the tray's floor: soft foam under smooth tape.  The feet of the cards must slide a little, or the piles lean and get too wide (0.5: 140 cards do not fit)
     chance: float = 0.82           # 9 of the 11 pins in the drum are slim: they give a card
     spare: int = 5                 # places that go by after the last card
@@ -129,8 +131,8 @@ class GliderRig(WheelRig):
     shut_first: bool = True        # does a full pin hold the gate shut while the deck is dropped in, until the first place comes?
     brace: float = 0.03            # Nm: a light spring holds the strips open.  Only a full pin shuts them, by a lever, and it does not depend on any spring
     out: float = 1.0               # mm: at the height of the roller's axle a full pin pushes them so far out ...
-    bends: float = 0.2             # ... less so much, because their arm bends against the deck
-    drag: float = 0.10             # Nm: so much the rollers and the drum need, on average, at the crank
+    bends: float = 0.25            # ... less so much, because their arm bends against the deck
+    drag: float = 0.14             # Nm: so much the rollers and the drum need, on average, at the crank.  Most of it is a card's way out between the guard and the next one
     rails: float = 0.3             # friction of the hopper on the frame, and of the pin in its slot 0.2
     air: float = 1.2               # kg/m3.  A card weighs 2 g: moving flat side on it is soon braked by the air, and so its top does not bounce back from the wall (0: as if there were none)
     lift: float = 0.6              # s, the top is lifted off
@@ -500,7 +502,7 @@ def line(r) -> str:
 PLAY = {                           # so far a printed and bought part may be off.  First what the printer and the screws do, mm and degrees ...
     "gate": 0.12, "poke": 0.2, "roller": 0.2, "open": 0.15, "room": 0.15, "nip": 0.3, "lift": 0.2, "ledge": 0.05, "half_at": 0.6, "half_foot": 0.6, "outer": 0.6, "floor_": 0.5, "under": 0.3, "aim": 2.5}
 ABOUT = {                          # ... then what springs, rubber, foam, tape and sleeves do, as a part of what is written on the packet
-    "band": 0.25, "stretch": 0.25, "press": 0.25, "pinch": 0.25, "brace": 0.3, "cover": 0.2, "rails": 0.3, "drag": 0.4, "bends": 0.5, "plate": 0.2}
+    "band": 0.25, "stretch": 0.25, "press": 0.25, "pinch": 0.25, "brace": 0.3, "cover": 0.2, "rails": 0.3, "drag": 0.4, "bends": 0.5, "plate": 0.2, "lips": 0.3}
 ABOUT_THE_GLIDER = {"slick": 0.3, "cork": 0.2, "holds": 0.2, "heavy": 0.1}
 ABOUT_THE_CARDS = {"mu": 0.25, "rubber": 0.2, "mu_print": 0.2}
 

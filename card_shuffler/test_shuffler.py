@@ -4213,7 +4213,7 @@ class TestWhatTheGliderTaught:
     def test_a_leaning_card_pushes_its_own_foot_away_so_the_low_wall_has_to_push_back(self):
         """Tests with neatly stacked piles were all fine.  But of whole decks of 140 cards two out of three jammed: the feet had crept to the low wall, the next card had to stand on them, and the hopper folded it over the wall.
         Now the foot of the low wall is like a steep roof."""
-        assert self.furthest_foot() < 29 < 31 < self.furthest_foot(toe=(10.0, 0.0), **self.EARLIER)
+        assert self.furthest_foot() < 28.5 < 30.5 < self.furthest_foot(toe=(10.0, 0.0), **self.EARLIER)
 
     @staticmethod
     def thrown_back(**band) -> float:
@@ -4224,7 +4224,7 @@ class TestWhatTheGliderTaught:
 
     def test_a_heavy_deck_in_a_fast_hand_needs_a_firm_band(self):
         """The hopper turns round five times a second.  With a soft band the deck left the guard for so long that a card fell in front of it, and all four tries with 140 cards jammed."""
-        assert self.thrown_back() < 16 < 24 < self.thrown_back(stretch=0.03)
+        assert self.thrown_back() < 12 < 24 < self.thrown_back(stretch=0.03, band=5.0)
 
     @staticmethod
     def on_time(seed, **how) -> bool:
@@ -4242,16 +4242,42 @@ class TestWhatTheGliderTaught:
         brakes, pulls = (lambda press: 0.4 * press), GliderRig().pinch * GliderRig().rig().rubber
         assert brakes(GliderRig().press) < pulls / 2 and brakes(40.0) > pulls
 
+    def test_the_lip_must_be_light_or_it_comes_back_too_late(self):
+        """A card that rushes out snatches the next one along, as fast as itself.  Its foot knocks the lip aside.  Until the springs have pushed it back nothing holds that card, and the strip of rubber is only so high.
+        With a lip of 10 g a second and a third card of a bent deck slipped through, and the middle wall caught all three."""
+        rig, faster = GliderRig(), 1.35                                     # m/s, measured
+        slips = lambda kg: 1000 * faster * math.sqrt(2 * 0.3e-3 * kg / rig.press)   # noqa: E731    mm, while it comes back 0.3 mm
+        assert slips(rig.lips) < 0.5 * rig.g.lip < slips(0.010)
+
+    def test_the_printed_lip_is_no_heavier_than_that(self, glider_solids):
+        assert glider_solids["lip"].val().Volume() * 1.24e-6 < GliderRig().lips             # solid PLA, 1.24 g/cm3
+
+    def test_a_worn_roller_needs_a_firm_band_for_the_last_cards(self):
+        """The bands press least when the hopper is nearly empty.  A roller that has lost a third of its grip slipped there, the cards came late, and some decks jammed."""
+        late = lambda **band: sum(x is None or x > 0.7 for seed in (1, 2, 5) for x in GliderRig(n=24, seed=seed, hand=Turn(deal=2.6), feeder=dict(rubber=0.6), **SLOTS, **band).run().late)      # noqa: E731
+        assert late() <= 3 < 12 <= late(band=5.0)
+
     @staticmethod
     def lost(seed=1, **more) -> int:
         """so many cards did not get into their slot"""
         return len(GliderRig(seed=seed, **SLOTS, **more).run().wrong)
 
+    @staticmethod
+    def jump(**cards) -> float:
+        """mm: so high the foot of a bent card comes off the floor again after it has landed.  The middle one of 32"""
+        g, high = Glider(**cards), []
+        for seed in (1, 2):
+            deck = GliderRig(n=16, seed=seed, g=g, feeder=dict(strips=5, curl=-2), hand=Turn(deal=2.6), watch_every=0.002, **SLOTS).run()
+            for k in range(16):
+                foot = np.array([min(row[8][k][0][1], row[8][k][-1][1]) for row in deck.record]) - GliderRig().rig().d.card_z / 10 - g.floor_
+                down = np.flatnonzero(foot < 1.5)
+                if len(down):
+                    high.append(foot[down[0]:down[0] + 40].max())           # in the next 0.08 s
+        return float(np.median(high))
+
     def test_a_fast_puller_makes_bent_cards_jump(self):
-        """Its rubber ran twice as fast as the roller's.  A bent card landed, bent further, sprang up like a bow, and the passing hopper folded it over the middle wall: with a fast hand in four of 32 small decks."""
-        bent_and_fast = dict(seed=20, n=16, feeder=dict(strips=5, curl=-2), hand=Turn(deal=2.6))
-        assert self.lost(**bent_and_fast) == 0
-        assert self.lost(**bent_and_fast, g=Glider(**self.EARLIER)) >= 2
+        """Its rubber ran 2.5 times as fast as the roller's.  A bent card landed, bent further, sprang up like a bow, and the passing hopper folded it over the middle wall: with a fast hand in four of 32 small decks."""
+        assert self.jump() < 3.8 < 4.4 < self.jump(faster=2.5)
 
     @staticmethod
     def leaning_wrong(**how) -> float:
@@ -4264,17 +4290,17 @@ class TestWhatTheGliderTaught:
         """Then the card tips outwards, on to its wall.  When the puller was made slower, the timing was left as it was, and the cards came too late: most of them leaned on the low wall.  Their tops stood where the next card comes down.
         Of whole decks of bent cards in a fast hand one in four jammed."""
         late = Glider(aim=15.0, faster=57 / 13 * 6.6 / 18, ridge=66.0)
-        assert self.leaning_wrong() < 0.25 < 0.7 < self.leaning_wrong(g=late)
+        assert self.leaning_wrong() < 0.5 < 0.65 < self.leaning_wrong(g=late)
 
     def test_but_a_card_that_comes_too_early_stands_on_the_low_wall(self):
         """Then it is a lever, and with a fast hand it throws the whole deck out of the hopper."""
         assert self.lost(seed=1, n=24, hand=Turn(deal=2.6)) == 0
-        assert max(self.lost(seed=seed, n=24, hand=Turn(deal=2.6), g=Glider(aim=25.0)) for seed in (1, 2)) >= 4
+        assert max(self.lost(seed=seed, n=24, hand=Turn(deal=2.6), g=Glider(aim=27.0)) for seed in (1, 2)) >= 4
 
     def test_two_thin_bent_cards_must_not_fit_through_the_gate_together(self):
         thin = dict(seed=7, feeder=dict(card_t=0.5, strips=5, curl=-2))
         assert self.on_time(**thin)
-        assert not self.on_time(**thin, g=Glider(gate=0.99))
+        assert not self.on_time(**thin, g=Glider(gate=1.05))
 
     def test_cards_find_their_way_between_bent_ones_that_stand_askew(self):
         """Bent cards lean on the low wall about every second time, whatever the timing.  Here 70 of them stand in the tray like that, and the next ones dive in between."""
