@@ -3807,9 +3807,9 @@ class TestAFullDeckInTheWheel:
 import functools                                                            # noqa: E402
 
 import glider                                                               # noqa: E402
-from glider import Glider, GliderRig, Turn, as_printed                      # noqa: E402
+from glider import Glider, GliderRig, Turn, as_printed as with_errors                      # noqa: E402
 
-DOUBLE = dict(g=Glider(gate=1.14), feeder=dict(card_t=0.8))                 # double-sleeved cards, and the lip that is made for them
+TWO_SLEEVES = dict(g=Glider(gate=1.14), feeder=dict(card_t=0.8))                 # double-sleeved cards, and the lip that is made for them
 NEARLY_FULL = dict(n=140, already=126)                                      # 126 cards stand in the tray, and the last 14 come
 
 
@@ -3864,7 +3864,7 @@ class TestTheGliderOnPaper:
         assert math.degrees(math.atan2(g.half_foot - g.half_at, g.ridge)) == pytest.approx(math.degrees(math.asin((g.rib[0] + g.rib[1]) / 67)), abs=1.5)
 
     # one card at a time
-    @pytest.mark.parametrize("sleeve, gate", [(0.58, Glider().gate), (0.63, Glider().gate), (0.8, DOUBLE["g"].gate)], ids=["normal", "thick", "double"])
+    @pytest.mark.parametrize("sleeve, gate", [(0.58, Glider().gate), (0.63, Glider().gate), (0.8, TWO_SLEEVES["g"].gate)], ids=["normal", "thick", "double"])
     def test_one_card_goes_through_the_gate_and_two_do_not(self, sleeve, gate):
         assert sleeve < gate < 2 * sleeve
 
@@ -4178,7 +4178,7 @@ class TestTheGliderInThePhysicsEngine:
 
     def test_double_sleeves_with_the_other_lip(self):
         for seed in (1, 2, 3):
-            deck = glided(seed=seed, **DOUBLE)
+            deck = glided(seed=seed, **TWO_SLEEVES)
             assert len(deck.out) == deck.n and deck.wrong == deck.high == []
 
     @pytest.mark.parametrize("turns", [1.0, 2.7], ids=["slow", "frantic"])
@@ -4203,8 +4203,8 @@ class TestWhatTheGliderTaught:
     @staticmethod
     def furthest_foot(**cards) -> float:
         """mm from the middle wall: the furthest foot of the two inner piles, after 60 double-sleeved cards"""
-        g = Glider(gate=DOUBLE["g"].gate, **cards)
-        deck = GliderRig(n=60, seed=1, g=g, feeder=DOUBLE["feeder"], **SLOTS, watch_every=0.05).run()
+        g = Glider(gate=TWO_SLEEVES["g"].gate, **cards)
+        deck = GliderRig(n=60, seed=1, g=g, feeder=TWO_SLEEVES["feeder"], **SLOTS, watch_every=0.05).run()
         q, car = deck.last, deck.record[-1][1]
         up, over = 1 - 2 * (q[:, 4] ** 2 + q[:, 5] ** 2), 2 * (q[:, 4] * q[:, 6] + q[:, 3] * q[:, 5])
         feet = q[:, 0] + car - np.sign(up) * over * GliderRig().rig().d.card_z / 2
@@ -4333,22 +4333,22 @@ class TestAGliderAsItComesFromThePrinter:
     The README says how whole decks went in many of them."""
 
     def test_without_errors_it_is_the_machine_that_was_drawn(self):
-        drawn = as_printed(3, much=0.0)
+        drawn = with_errors(3, much=0.0)
         assert drawn["g"] == Glider() and drawn["hand"] == Turn()
         assert GliderRig(**drawn).rig() == GliderRig(seed=3).rig()
 
     def test_each_machine_has_errors_of_its_own_and_always_the_same_ones(self):
-        assert as_printed(1) == as_printed(1) != as_printed(2)
+        assert with_errors(1) == with_errors(1) != with_errors(2)
 
     def test_the_errors_are_as_large_as_those_of_a_home_printer_and_of_a_bag_of_springs(self):
-        many = [as_printed(s) for s in range(200)]
+        many = [with_errors(s) for s in range(200)]
         gates, bands = [m["g"].gate for m in many], [m["band"] for m in many]
         assert min(gates) < 0.75 and max(gates) > 0.97                      # mm.  It is drawn with 0.86
         assert min(bands) < 7.8 and max(bands) > 12.2                       # N.  10
 
     @pytest.mark.parametrize("seed", [1, 2, 3])
     def test_it_deals_all_the_same(self, seed):
-        deck = GliderRig(n=24, **SLOTS, **as_printed(seed)).run()
+        deck = GliderRig(n=24, **SLOTS, **with_errors(seed)).run()
         assert len(deck.out) == 24 and deck.wrong == [] and deck.high == []
 
 
@@ -4479,7 +4479,7 @@ class TestTheGlidersFilm:
 class TestAFullDeckInTheGlider:
     """Some minutes each.  Drawn out of the walls and pushed together, the four piles are one deck."""
 
-    @pytest.mark.parametrize("how, cards", [(dict(seed=1), 100), (dict(seed=2), 140), (dict(seed=3, **DOUBLE), 100)], ids=["100 cards", "140 cards", "100 in double sleeves"])
+    @pytest.mark.parametrize("how, cards", [(dict(seed=1), 100), (dict(seed=2), 140), (dict(seed=3, **TWO_SLEEVES), 100)], ids=["100 cards", "140 cards", "100 in double sleeves"])
     def test_it_comes_out_as_one_deck(self, how, cards):
         deck = GliderRig(n=cards, **how).run()
         assert len(deck.out) == cards and deck.wrong == deck.high == []
