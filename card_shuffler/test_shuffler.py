@@ -4330,6 +4330,17 @@ class TestWhatTheGliderTaught:
         assert self.lost(**bent) == 0
         assert self.lost(**bent, g=Glider(ridge=0.0)) >= 4
 
+    def test_a_stiff_plate_can_jam_where_no_card_would(self):
+        """Most runs have cards like stiff plates, because those are quick to compute.  In one of 36 machines with errors such a plate stood between the lip and the pile, 0.4 mm away from the puller, and nothing pulled it.
+        Then the hopper used it as a post and broke the pile with 16,000 N.  A real card is a soft beam: see what it takes to bend it to the puller, and what it can carry as a post.
+        With cards that bend, the same machine dealt the same deck without a fault."""
+        soft, long = Rig().stiff, 0.067                                     # N m2, and m from the lip to the foot
+        from_lip = 0.008                                                    # m.  There the shoe pushes the card towards the puller
+        newtons_to_bend = 0.4e-3 * 3 * soft * long / (from_lip * (long - from_lip)) ** 2
+        newtons_as_a_post = math.pi ** 2 * soft / long ** 2
+        assert newtons_to_bend < GliderRig().pinch / 20
+        assert newtons_as_a_post < 2
+
     def test_a_straight_slot_for_the_crank_pin_is_wrong_for_the_inner_piles(self):
         """Then the hopper is as fast over the inner piles as over the outer ones, and as far out.  That is no trouble in an empty tray.  In a nearly full one there is no room for a card that comes down askew."""
         nearly_full = dict(n=128, already=120)
