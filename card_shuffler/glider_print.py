@@ -62,7 +62,7 @@ ROLLER = (G.poke - G.roller, G.axle)
 PULLER = (CARD + G.room + G.puller, G.nip)
 STRIPS = G.pivot
 M = 0.76                           # module of the drum's gears
-QUICK, BIG, SMALL = 0.790, 57, 13    # module and teeth: roller -> puller
+QUICK, BIG, SMALL = 0.790, 57, 13     # module and teeth: roller -> puller
 COG, DISC_TEETH, PINION = 0.985, 104, 26        # module and teeth: crank disc -> roller, four cards for one turn
 TOMBOLA = Drum(notches=5, pins=11, slim=9, r=11.0, deep=5.0, wide=6.4, pin=5.0, mass=0.0003, feel=0.0, sway=G.sway, wave=G.wave, speed=1.7)
 DRUM_TEETH, DRIVE, IDLER = 55, 11, 12           # roller -> two idlers -> drum, one round for five cards.  Two, so that the drum turns against the roller

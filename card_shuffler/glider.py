@@ -43,13 +43,14 @@ class Glider(Wheel):
     knob: tuple = (44.0, 38.5)     # mm from the axle of the disc; degrees ahead of the pin.  There the hand has to push least, and most evenly: see `Turn`
     heavy: float = 0.29            # kg: the hopper with all that rides on it, but no cards
     swap: tuple = (0.5, 0.6, 0.74, 0.92)       # of a round of the rubber: from the first to the second the strips go back, from the third to the fourth they come out.  So a pin and its lever do it (pindrum.py)
-    aim: float = 15.0              # degrees of the disc: the roller takes hold of a card so long before the hopper is over the middle of a slot
-    faster: float = 57 / 13 * 6.6 / 18  # 1.6: the puller's surface, compared with the roller's: teeth and radii.  At 2.0 a bent card now and then bounced up from the floor like a bow, and the hopper folded it over the middle wall
+    gate: float = 0.86             # from the guard to the far edge.  At 0.92 two thin sleeves, a little bent, now and then went through together
+    aim: float = 19.5              # degrees of the disc: the roller takes hold of a card so long before the hopper is over the middle of a slot.  Later, and the hopper is already on its way back when it lets go of an outer card, which then leans the wrong way.  Earlier, and the card comes down on top of the low wall
+    faster: float = 57 / 13 * 6.6 / 18  # 1.6: the puller's surface, compared with the roller's: teeth and radii.  At 2.0, and even at 1.8, a bent card now and then bounced up from the floor like a bow, and the hopper folded it over the middle wall
     puller: float = 6.6
     under: float = -18.4           # the top of the comb, below the floor of the hopper
     floor_: float = -92.3          # the cards in the slots stand here.  A bent card hops up some mm when it lands: its top must stay below the hopper, or that folds it over the wall
     rib: tuple = (3.5, 1.2, 10.0)  # mm from the wall of the slot, thick, high: two in each slot.  They stop the foot of a card, and its top goes on and leans on the wall
-    ridge: float = 66.0            # mm high: a low wall in the middle of each slot, between its two piles.  Without it a bent card, or the first one, falls over to the other side and lies across the slot
+    ridge: float = 60.0            # mm high: a low wall in the middle of each slot, between its two piles.  Without it a bent card, or the first one, falls over to the other side and lies across the slot.  It is lower than the cards: so the foot of the next one is past it sooner
     half: float = 1.2              # mm: its thickness ...
     edge: tuple = (12.0, 0.5)      # mm: ... but the uppermost part is only so thick.  To the left and to the right of it cards come down, and the foot of a bent one swings to the side
     lip: float = 1.8               # mm high is the strip of rubber under the gate.  Beside a card that rushes past, the foot of the next one creeps down on it: at 1.0 mm it reached the end, and two cards fell together
@@ -123,6 +124,7 @@ class GliderRig(WheelRig):
     cover: float = 0.28            # friction of the tray's floor: soft foam under smooth tape.  The feet of the cards must slide a little, or the piles lean and get too wide (0.5: 140 cards do not fit)
     chance: float = 0.82           # 9 of the 11 pins in the drum are slim: they give a card
     spare: int = 5                 # places that go by after the last card
+    askew: float = 0.0             # of the cards that stand in the outer piles already, so many lean on the low wall, and not on the outer one.  Bent cards do that: about every second one
     first: int = None              # the pile that the first place belongs to (any, if None)
     shut_first: bool = True        # does a full pin hold the gate shut while the deck is dropped in, until the first place comes?
     brace: float = 0.03            # Nm: a light spring holds the strips open.  Only a full pin shuts them, by a lever, and it does not depend on any spring
@@ -278,6 +280,7 @@ class GliderRig(WheelRig):
             gets.append(hit)
             n += hit
         self.due = due = [i for i, x in enumerate(gets) if x]
+        tip = random.Random(f"askew{self.seed}")
         plan = [self.pile(first + j) for j in due]
         self.gets = gets = gets + [True] * self.spare
         ahead = 1.0 + rng.random() if self.ahead is None else self.ahead
@@ -291,6 +294,12 @@ class GliderRig(WheelRig):
         for k, t in enumerate(thick):
             if k < self.already:
                 s, side = plan[k]
+                if g.walls[s + (side > 0)] and tip.random() < self.askew:
+                    e, lean = full.get((side,), 0.0), math.radians(12)
+                    full[side,] = e + t + 0.3
+                    c = (side * (g.half_at + g.edge[1] / 2 + 0.2 + (e + t / 2) / math.cos(lean) + (W / 2 - off) * math.sin(lean)) - car0, g.floor_ + 0.3 + (W / 2 + off) * math.cos(lean))
+                    sim.qpos[adr[k]:adr[k] + 7] = [c[0] * MM, rng.uniform(-.5, .5) * MM, c[1] * MM, math.cos(side * lean / 2), 0, -math.sin(side * lean / 2), 0]
+                    continue
                 e = full.get(plan[k], 0.0)
                 full[plan[k]] = e + t + 0.02
                 wall = g.walls[s + (side > 0)] - side * g.fin / 2       # it leans on this wall, its foot at the rib
@@ -304,7 +313,8 @@ class GliderRig(WheelRig):
         self.car = car
         acc = np.gradient(np.gradient(car, dt), dt) if len(car) > 2 else np.zeros_like(car)
         spin = u * TAU
-        lifter = (self.lifted(u, gets) * (self.out + 0.4) - 0.4 - self.bends) / (g.pivot[1] - g.axle)            # with no full pin it does not touch them
+        before = due[self.already] if self.already else 0                # with cards in the slots already: what comes before is over, and a full pin holds the gate shut
+        lifter = (self.lifted(u, [False] * before + gets[before:]) * (self.out + 0.4) - 0.4 - self.bends) / (g.pivot[1] - g.axle)            # with no full pin it does not touch them
         _, sv = joint("shoe")
         _, gv = joint("lip")
         series = {"comb": -car * MM, "tray": -car * MM, "roller": spin, "puller": spin * g.roller * g.faster / g.puller}
@@ -443,6 +453,12 @@ class Dealt:
             i = bisect_left(tails, place[k])
             tails[i:i + 1] = [place[k]]
         return self.n - len(tails)
+
+    @property
+    def tilts(self) -> list:
+        """how each card leans: the x of its upper edge less that of its lower edge, as a part of its height"""
+        w, a, b, c = self.last[:, 3:7].T
+        return list(np.sign(1 - 2 * (a * a + b * b)) * 2 * (a * c + w * b))
 
     @property
     def high(self) -> list:

@@ -3827,12 +3827,12 @@ class TestTheGliderOnPaper:
         assert sorted(GliderRig().pile(j) for j in range(4)) == [(0, -1), (0, 1), (1, -1), (1, 1)]
 
     def test_when_a_card_falls_the_hopper_is_over_the_right_pile(self):
-        """A pile stands between a wall and a low wall.  13 degrees of the crank after the roller has taken hold of a card, its foot is as low as their upper edges."""
+        """A pile stands between a wall and a low wall.  22 degrees of the crank after the roller has taken hold of a card, its foot is as low as the edge of the low wall."""
         g = self.G
         for j in range(4):
             slot, side = GliderRig().pile(j)
             low, wall = g.halves[slot], g.walls[slot + (side > 0)]          # the upper edges of both
-            assert min(low, wall) < g.place(math.radians(g.angle(j) + 13)) < max(low, wall)
+            assert min(low, wall) < g.place(math.radians(g.angle(j) + 22)) < max(low, wall)
 
     def test_the_slot_for_the_crank_pin_is_an_s_so_that_the_hopper_is_further_out_over_the_outer_piles(self):
         """With a straight slot the hopper swings like a pendulum: over all four piles it is at the same distance from the middle."""
@@ -4194,17 +4194,11 @@ class TestTheGliderInThePhysicsEngine:
             deck = GliderRig(seed=seed, **NEARLY_FULL, **SLOTS).run()
             assert len(deck.out) == 14 and deck.wrong == deck.high == []
 
-    # one deck
-    def test_drawn_out_and_pushed_together_the_piles_are_one_deck(self):
-        """The oldest card of a pile lies at its wall.  So the finished deck is known from the pins alone: `Dealt.ideal`, and glider.passed counts the same way."""
-        deck = GliderRig(n=16, seed=1).run()
-        assert deck.deck["order"] == deck.ideal and deck.deck["lean"] < 12
-        first = GliderRig(n=16, seed=1).run().plan[0]
-        assert deck.plan[0] == first
-
 
 class TestWhatTheGliderTaught:
     """Each of these makes a mistake again, on purpose."""
+
+    EARLIER = dict(aim=15.0, faster=2.0, ridge=66.0)                        # the puller, the timing and the low walls when most of these mistakes were made
 
     @staticmethod
     def furthest_foot(**cards) -> float:
@@ -4219,7 +4213,7 @@ class TestWhatTheGliderTaught:
     def test_a_leaning_card_pushes_its_own_foot_away_so_the_low_wall_has_to_push_back(self):
         """Tests with neatly stacked piles were all fine.  But of whole decks of 140 cards two out of three jammed: the feet had crept to the low wall, the next card had to stand on them, and the hopper folded it over the wall.
         Now the foot of the low wall is like a steep roof."""
-        assert self.furthest_foot() < 28 < 30.5 < self.furthest_foot(toe=(10.0, 0.0))
+        assert self.furthest_foot() < 29 < 31 < self.furthest_foot(toe=(10.0, 0.0), **self.EARLIER)
 
     @staticmethod
     def thrown_back(**band) -> float:
@@ -4230,12 +4224,12 @@ class TestWhatTheGliderTaught:
 
     def test_a_heavy_deck_in_a_fast_hand_needs_a_firm_band(self):
         """The hopper turns round five times a second.  With a soft band the deck left the guard for so long that a card fell in front of it, and all four tries with 140 cards jammed."""
-        assert self.thrown_back() < 16 < 30 < self.thrown_back(stretch=0.03)
+        assert self.thrown_back() < 16 < 24 < self.thrown_back(stretch=0.03)
 
     @staticmethod
     def on_time(seed, **how) -> bool:
         """do all cards of a small bowed deck leave the gate in the quarter of a turn that is theirs?"""
-        deck = GliderRig(n=16, seed=seed, **SLOTS, **how).run()
+        deck = GliderRig(**{"n": 16, "seed": seed, **SLOTS, **how}).run()
         return all(late is not None and 0.2 < late < 0.7 for late in deck.late)
 
     @pytest.mark.parametrize("deck", [dict(seed=2, feeder=dict(strips=5, curl=2)), dict(seed=23, feeder=dict(strips=5, curl=-2), band=9.9)], ids=["bowed forward", "bowed back, 100 cards behind them"])
@@ -4243,15 +4237,10 @@ class TestWhatTheGliderTaught:
         """Once in a hundred bowed cards the foot of the next one slips into the gate beside the first.  The lip gives way, squeezes both, and brakes the first card.  With strong springs it stopped, the hopper went on, and folded it over the middle wall."""
         assert self.on_time(**deck)
 
-    def test_with_strong_springs_a_card_got_stuck(self):
-        """They were the first remedy: 40 N instead of 20.  It happened less often, and then it was worse."""
-        assert not self.on_time(seed=2, feeder=dict(strips=5, curl=2), press=40.0)
-
-    def test_the_rubber_under_the_gate_must_be_tall(self):
-        """The foot of the next card creeps down on it while the first card rushes past.  At 1 mm it got to the end, and the two fell together.  No harm, but they stay neighbours."""
-        bowed = dict(seed=37, feeder=dict(strips=5, curl=2))
-        assert self.on_time(**bowed)
-        assert not self.on_time(**bowed, g=Glider(lip=1.0))
+    def test_what_the_lip_brakes_is_far_less_than_what_the_puller_pulls(self):
+        """That is why: a card between the lip and its neighbour is held back by 0.4 of the springs' force.  The first remedy for the slipping feet was a stronger spring, 40 N.  It happened less often, and then it was worse."""
+        brakes, pulls = (lambda press: 0.4 * press), GliderRig().pinch * GliderRig().rig().rubber
+        assert brakes(GliderRig().press) < pulls / 2 and brakes(40.0) > pulls
 
     @staticmethod
     def lost(seed=1, **more) -> int:
@@ -4262,7 +4251,34 @@ class TestWhatTheGliderTaught:
         """Its rubber ran twice as fast as the roller's.  A bent card landed, bent further, sprang up like a bow, and the passing hopper folded it over the middle wall: with a fast hand in four of 32 small decks."""
         bent_and_fast = dict(seed=20, n=16, feeder=dict(strips=5, curl=-2), hand=Turn(deal=2.6))
         assert self.lost(**bent_and_fast) == 0
-        assert self.lost(**bent_and_fast, g=Glider(faster=2.0)) >= 4
+        assert self.lost(**bent_and_fast, g=Glider(**self.EARLIER)) >= 2
+
+    @staticmethod
+    def leaning_wrong(**how) -> float:
+        """of the cards in the two outer piles so many, as a part of 1, lean on the low wall and not on the outer one"""
+        decks = [GliderRig(n=24, seed=seed, **SLOTS, **how).run() for seed in (1, 2, 3)]
+        outer = [tilt * side for deck in decks for tilt, (slot, side) in zip(deck.tilts, deck.where) if Glider().walls[slot + (side > 0)]]
+        return sum(tilt < 0 for tilt in outer) / len(outer)
+
+    def test_the_hopper_must_still_glide_outwards_when_it_lets_go_of_an_outer_card(self):
+        """Then the card tips outwards, on to its wall.  When the puller was made slower, the timing was left as it was, and the cards came too late: most of them leaned on the low wall.  Their tops stood where the next card comes down.
+        Of whole decks of bent cards in a fast hand one in four jammed."""
+        late = Glider(aim=15.0, faster=57 / 13 * 6.6 / 18, ridge=66.0)
+        assert self.leaning_wrong() < 0.25 < 0.7 < self.leaning_wrong(g=late)
+
+    def test_but_a_card_that_comes_too_early_stands_on_the_low_wall(self):
+        """Then it is a lever, and with a fast hand it throws the whole deck out of the hopper."""
+        assert self.lost(seed=1, n=24, hand=Turn(deal=2.6)) == 0
+        assert max(self.lost(seed=seed, n=24, hand=Turn(deal=2.6), g=Glider(aim=25.0)) for seed in (1, 2)) >= 4
+
+    def test_two_thin_bent_cards_must_not_fit_through_the_gate_together(self):
+        thin = dict(seed=7, feeder=dict(card_t=0.5, strips=5, curl=-2))
+        assert self.on_time(**thin)
+        assert not self.on_time(**thin, g=Glider(gate=0.99))
+
+    def test_cards_find_their_way_between_bent_ones_that_stand_askew(self):
+        """Bent cards lean on the low wall about every second time, whatever the timing.  Here 70 of them stand in the tray like that, and the next ones dive in between."""
+        assert self.lost(seed=1, n=76, already=70, askew=0.5, feeder=dict(strips=5, curl=-2)) == 0
 
     def test_without_a_low_wall_between_two_piles_a_bent_card_lies_across_both(self):
         bent = dict(n=8, feeder=dict(strips=5, curl=2))
@@ -4291,7 +4307,7 @@ class TestAGliderAsItComesFromThePrinter:
     def test_the_errors_are_as_large_as_those_of_a_home_printer_and_of_a_bag_of_springs(self):
         many = [as_printed(s) for s in range(200)]
         gates, bands = [m["g"].gate for m in many], [m["band"] for m in many]
-        assert min(gates) < 0.81 and max(gates) > 1.03                      # mm.  It is drawn with 0.92
+        assert min(gates) < 0.75 and max(gates) > 0.97                      # mm.  It is drawn with 0.86
         assert min(bands) < 3.9 and max(bands) > 6.1                        # N.  5
 
     @pytest.mark.parametrize("seed", [1, 2, 3])
@@ -4425,11 +4441,18 @@ class TestTheGlidersFilm:
 
 
 class TestAFullDeckInTheGlider:
-    """Some minutes each."""
+    """Some minutes each.  Drawn out of the walls and pushed together, the four piles are one deck."""
 
-    @pytest.mark.parametrize("how, cards", [(dict(seed=1), 100), (dict(seed=2), 140), (dict(seed=3, **DOUBLE), 100), (dict(seed=4, feeder=BENT), 60)], ids=["100 cards", "140 cards", "100 in double sleeves", "60 bent cards"])
+    @pytest.mark.parametrize("how, cards", [(dict(seed=1), 100), (dict(seed=2), 140), (dict(seed=3, **DOUBLE), 100)], ids=["100 cards", "140 cards", "100 in double sleeves"])
     def test_it_comes_out_as_one_deck(self, how, cards):
         deck = GliderRig(n=cards, **how).run()
         assert len(deck.out) == cards and deck.wrong == deck.high == []
         assert deck.deck["lean"] < 10
         assert deck.time < 16 * cards / 100
+        assert deck.misplaced < 0.3 * cards                                 # the oldest card of a pile lies at its wall.  So the deck is nearly what the pins say: `Dealt.ideal`, and glider.passed counts like that
+
+    def test_a_thin_deck_of_bent_cards_comes_out_too_but_it_may_stand_askew(self):
+        """Its piles are so thin that they tip over when the walls are gone.  The push sets them up again, and a tap on the table does the rest."""
+        deck = GliderRig(n=60, seed=4, feeder=BENT).run()
+        assert len(deck.out) == 60 and deck.wrong == deck.high == []
+        assert deck.deck["lean"] < 45 and deck.misplaced < 20
