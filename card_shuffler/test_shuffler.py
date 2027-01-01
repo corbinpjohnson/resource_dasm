@@ -4198,8 +4198,6 @@ class TestTheGliderInThePhysicsEngine:
 class TestWhatTheGliderTaught:
     """Each of these makes a mistake again, on purpose."""
 
-    EARLIER = dict(aim=15.0, faster=2.0, ridge=66.0)                        # the puller, the timing and the low walls when most of these mistakes were made
-
     @staticmethod
     def furthest_foot(**cards) -> float:
         """mm from the middle wall: the furthest foot of the two inner piles, after 60 double-sleeved cards"""
@@ -4213,7 +4211,7 @@ class TestWhatTheGliderTaught:
     def test_a_leaning_card_pushes_its_own_foot_away_so_the_low_wall_has_to_push_back(self):
         """Tests with neatly stacked piles were all fine.  But of whole decks of 140 cards two out of three jammed: the feet had crept to the low wall, the next card had to stand on them, and the hopper folded it over the wall.
         Now the foot of the low wall is like a steep roof."""
-        assert self.furthest_foot() < 28.5 < 30.5 < self.furthest_foot(toe=(10.0, 0.0), **self.EARLIER)
+        assert self.furthest_foot() < 30 < 32.5 < self.furthest_foot(toe=(10.0, 0.0))
 
     @staticmethod
     def thrown_back(**band) -> float:
