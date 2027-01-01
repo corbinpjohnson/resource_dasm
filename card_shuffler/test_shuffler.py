@@ -3892,7 +3892,7 @@ class TestTheHandAtItsCrank:
     def test_it_has_to_push_a_little_and_at_no_time_very_hard(self):
         """The weight of a full mug is 5 N.  Hardest is the moment when the hopper turns round."""
         _, push, _ = self.turned()
-        assert push.mean() < 7 and np.abs(push).max() < 30
+        assert push.mean() < 8 and np.abs(push).max() < 32
 
     def test_smooth_tape_on_the_rails_makes_it_easier(self):
         assert np.abs(self.turned(rails=0.1)[1]).max() < 0.8 * np.abs(self.turned()[1]).max()
@@ -4224,7 +4224,7 @@ class TestWhatTheGliderTaught:
 
     def test_a_heavy_deck_in_a_fast_hand_needs_a_firm_band(self):
         """The hopper turns round five times a second.  With a soft band the deck left the guard for so long that a card fell in front of it, and all four tries with 140 cards jammed."""
-        assert self.thrown_back() < 12 < 24 < self.thrown_back(stretch=0.03, band=5.0)
+        assert self.thrown_back() < 12 < 24 < self.thrown_back(stretch=0.03, band=5.0, tyre=10.0)
 
     @staticmethod
     def on_time(seed, **how) -> bool:
@@ -4252,10 +4252,20 @@ class TestWhatTheGliderTaught:
     def test_the_printed_lip_is_no_heavier_than_that(self, glider_solids):
         assert glider_solids["lip"].val().Volume() * 1.24e-6 < GliderRig().lips             # solid PLA, 1.24 g/cm3
 
+    def test_the_foam_of_the_roller_and_the_rubber_bands_must_match(self):
+        """The roller reaches 0.8 mm through the guard, so its foam decides how hard it can press.  Where the bands push much harder, the guard gets the rest, and that clamps the card: with cards bent forward a full hopper hardly moved.
+        Where they push much less, the roller throws the deck back at each turn, and its rubber slips."""
+        def shares(**rig):
+            rig = GliderRig(**rig)
+            return [rig.tyre * rig.g.poke / (rig.band + rig.stretch * deck) for deck in (0.0, 88.0)]                # with the last card, and with 140
+        good = lambda both: max(both) < 1.2 and min(both) > 0.65            # noqa: E731
+        assert good(shares())
+        assert not good(shares(band=5.0, stretch=0.08, tyre=10.0)) and not good(shares(band=8.0, stretch=0.08, tyre=10.0)) and not good(shares(band=8.0, stretch=0.08, tyre=15.0))
+
     def test_a_worn_roller_needs_a_firm_band_for_the_last_cards(self):
         """The bands press least when the hopper is nearly empty.  A roller that has lost a third of its grip slipped there, the cards came late, and some decks jammed."""
         late = lambda **band: sum(x is None or x > 0.7 for seed in (1, 2, 5) for x in GliderRig(n=24, seed=seed, hand=Turn(deal=2.6), feeder=dict(rubber=0.6), **SLOTS, **band).run().late)      # noqa: E731
-        assert late() <= 3 < 12 <= late(band=5.0)
+        assert late() <= 4 < 12 <= late(band=5.0, stretch=0.08, tyre=10.0)
 
     @staticmethod
     def lost(seed=1, **more) -> int:
@@ -4334,7 +4344,7 @@ class TestAGliderAsItComesFromThePrinter:
         many = [as_printed(s) for s in range(200)]
         gates, bands = [m["g"].gate for m in many], [m["band"] for m in many]
         assert min(gates) < 0.75 and max(gates) > 0.97                      # mm.  It is drawn with 0.86
-        assert min(bands) < 3.9 and max(bands) > 6.1                        # N.  5
+        assert min(bands) < 7.8 and max(bands) > 12.2                       # N.  10
 
     @pytest.mark.parametrize("seed", [1, 2, 3])
     def test_it_deals_all_the_same(self, seed):

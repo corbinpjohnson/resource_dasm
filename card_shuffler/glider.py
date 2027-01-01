@@ -121,8 +121,9 @@ class GliderRig(WheelRig):
     pinch: float = 12.0
     press: float = 10.0            # N, the springs of the lip.  A single card does not touch it.  Now and then the foot of the next card slips in beside it, whatever the springs do.  Then the lip squeezes both, and that holds the first one back with 0.4 of this force; the puller has 15 N.  With 40 the card stopped, and the hopper folded it over the middle wall.  With 10 it does not even get late
     lips: float = 0.005            # kg: the lip, solid, and its strip of rubber.  A card that is snatched along knocks it aside, and it must be back at once: at 10 g a second and a third card slipped through behind it
-    band: float = 8.0              # N, the rubber bands draw the plate against the last card.  With 5 a worn roller slipped on the last cards of a deck: they came late, and some jammed.  From 7 to 9 none did
-    stretch: float = 0.08          # N/mm: so much more the rubber bands pull behind a thicker deck: 8 N at the end, 15 N with 140 cards.  With 0.03 a fast hand threw a full hopper to and fro so hard that the deck left the guard, and a card fell in front of it
+    band: float = 10.0             # N, the rubber bands draw the plate against the last card.  With 5 a worn roller slipped on the last cards of a deck: they came late, and some jammed
+    stretch: float = 0.04          # N/mm: so much more they pull behind a thicker deck: 14 N with 140 cards.  Long bands do that.  With 5 N and 0.03 a fast hand threw a full hopper to and fro so hard that the deck left the guard, and a card fell in front of it
+    tyre: float = 13.0             # N/mm, the foam under the roller's rubber: medium sponge rubber.  It reaches 0.8 mm through the guard, and so it can press with 10 N, as hard as the bands.  With 10 N/mm and bands of 13 N the guard got the rest, and clamped the card: of 100 cards bent forward many stayed where they were, turn after turn
     cover: float = 0.28            # friction of the tray's floor: soft foam under smooth tape.  The feet of the cards must slide a little, or the piles lean and get too wide (0.5: 140 cards do not fit)
     chance: float = 0.82           # 9 of the 11 pins in the drum are slim: they give a card
     spare: int = 5                 # places that go by after the last card
@@ -132,7 +133,7 @@ class GliderRig(WheelRig):
     brace: float = 0.03            # Nm: a light spring holds the strips open.  Only a full pin shuts them, by a lever, and it does not depend on any spring
     out: float = 1.0               # mm: at the height of the roller's axle a full pin pushes them so far out ...
     bends: float = 0.25            # ... less so much, because their arm bends against the deck
-    drag: float = 0.14             # Nm: so much the rollers and the drum need, on average, at the crank.  Most of it is a card's way out between the guard and the next one
+    drag: float = 0.15             # Nm: so much the rollers and the drum need, on average, at the crank.  Most of it is a card's way out between the guard and the next one
     rails: float = 0.3             # friction of the hopper on the frame, and of the pin in its slot 0.2
     air: float = 1.2               # kg/m3.  A card weighs 2 g: moving flat side on it is soon braked by the air, and so its top does not bounce back from the wall (0: as if there were none)
     lift: float = 0.6              # s, the top is lifted off
@@ -502,7 +503,7 @@ def line(r) -> str:
 PLAY = {                           # so far a printed and bought part may be off.  First what the printer and the screws do, mm and degrees ...
     "gate": 0.12, "poke": 0.2, "roller": 0.2, "open": 0.15, "room": 0.15, "nip": 0.3, "lift": 0.2, "ledge": 0.05, "half_at": 0.6, "half_foot": 0.6, "outer": 0.6, "floor_": 0.5, "under": 0.3, "aim": 2.5}
 ABOUT = {                          # ... then what springs, rubber, foam, tape and sleeves do, as a part of what is written on the packet
-    "band": 0.25, "stretch": 0.25, "press": 0.25, "pinch": 0.25, "brace": 0.3, "cover": 0.2, "rails": 0.3, "drag": 0.4, "bends": 0.5, "plate": 0.2, "lips": 0.3}
+    "band": 0.25, "stretch": 0.25, "press": 0.25, "pinch": 0.25, "brace": 0.3, "cover": 0.2, "rails": 0.3, "drag": 0.4, "bends": 0.5, "plate": 0.2, "lips": 0.3, "tyre": 0.25}
 ABOUT_THE_GLIDER = {"slick": 0.3, "cork": 0.2, "holds": 0.2, "heavy": 0.1}
 ABOUT_THE_CARDS = {"mu": 0.25, "rubber": 0.2, "mu_print": 0.2}
 
