@@ -141,6 +141,12 @@ class GliderRig(WheelRig):
 
     TABLE = 1440                   # steps of one turn, for the hand
 
+    def rig(self) -> Rig:
+        """A bent card is a row of strips on hinges, and a hinge that slides past the edge of its neighbour can hook it and tear it along, which no real card does.  Round hinges do that less often (Rig.knees).
+        With half the time step they nearly never do: GliderRig(timestep=5e-5)."""
+        a = super().rig()
+        return replace(a, knees=self.feeder.get("knees", True))
+
     @cached_property
     def load(self) -> tuple:
         """for each angle of the disc: (m/rad that the knob goes; kg m2 to set in motion, with a full hopper; and with an empty one; what brakes, Nm)"""

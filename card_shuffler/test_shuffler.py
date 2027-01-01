@@ -4328,6 +4328,38 @@ class TestWhatTheGliderTaught:
         assert self.lost(**bent) == 0
         assert self.lost(**bent, g=Glider(ridge=0.0)) >= 4
 
+    @staticmethod
+    def torn_along(timestep: float, bow: float, knees: bool = False) -> list:
+        """mm, smallest first.  A bent card slides by at 1.7 m/s.  The round foot of the next card swings against it and is held back from above, like in the hopper.  So far it gets torn along; in 40 tries, with the hinge a little further on each time."""
+        import mujoco
+        rig, MM, far = Rig(strips=5, curl=bow, seam=True, knees=knees, timestep=timestep), 1e-3, []
+        card = rig._card(0, 0.6).replace("<freejoint/>", '<joint type="slide" axis="0 0 1"/>')
+        for i in range(40):
+            foot = (f'<body pos="{1.6*MM} 0 {(-55 + 6*i/40)*MM}"><joint name="side" type="slide" axis="1 0 0"/><joint name="along" type="slide" axis="0 0 1" frictionloss="2"/>'
+                    f'<geom class="card" type="capsule" size="0.0003 0.0457" euler="{math.pi/2} 0 0" mass="0.0023"/></body>')
+            m = mujoco.MjModel.from_xml_string(rig.world("0 0 0", card + foot))
+            d = mujoco.MjData(m)
+            side, along = (m.jnt_dofadr[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, x)] for x in ("side", "along"))
+            d.qvel[side] = -0.3
+            d.qfrc_applied[side] = -5
+            for _ in range(round(7e-3 / timestep)):
+                d.qvel[0] = -1.7
+                mujoco.mj_step(m, d)
+            far.append(-d.qpos[along] / MM)
+        return sorted(far)
+
+    @pytest.mark.parametrize("bow", [2, -2])
+    def test_the_hinges_of_a_bent_card_can_tear_the_next_one_along_and_no_real_card_has_any(self, bow):
+        """One of ten whole decks of bent cards jammed: a hinge came by just at the foot of the next card, hooked it and tore it through the gate, and two more after it.  That is arithmetic, not mechanics: everywhere else on the card
+        the foot goes along for half a millimetre, and with half the time step at the hinges too.  So whole decks of bent cards are counted with half the step."""
+        usual, fine = self.torn_along(1e-4, bow), self.torn_along(5e-5, bow)
+        assert usual[20] < 0.7 and usual[-1] > 2
+        assert fine[-1] < 0.8
+
+    def test_round_hinges_do_it_a_little_less_and_the_glider_has_them(self):
+        assert self.torn_along(1e-4, 2, knees=True)[-1] < 0.8 * self.torn_along(1e-4, 2)[-1]
+        assert GliderRig(feeder=dict(strips=5)).rig().knees and not WheelRig().rig().knees
+
     def test_a_stiff_plate_can_jam_where_no_card_would(self):
         """Most runs have cards like stiff plates, because those are quick to compute.  In one of 36 machines with errors such a plate stood between the lip and the pile, 0.4 mm away from the puller, and nothing pulled it.
         Then the hopper used it as a post and broke the pile with 16,000 N.  A real card is a soft beam: see what it takes to bend it to the puller, and what it can carry as a post.
