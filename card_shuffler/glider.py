@@ -35,9 +35,9 @@ KEPT = Path(__file__).with_name("glider_pins.json")
 class Glider(Wheel):
     slots: int = 4                 # so many cards in a turn of the crank, each on another pile.  Two piles stand in each of two wide slots
     bay: float = 92.3              # the plate goes back so far: a deck of 140 cards, and a little room for the hand
-    outer: float = 71.0            # mm: the outer walls stand so far from the middle one ...
+    outer: float = 73.0            # mm: the outer walls stand so far from the middle one.  At 71 there was hardly room for 35 cards on a pile: the last of 140 slid down the face of a full pile while the hopper already moved on, and one of three whole decks jammed ...
     half_at: float = 33.4          # ... and the upper edges of the low ones between two piles.  At 31.9 an inner card came down only 3 mm beside it.  There the top of a bent card that had just sprung up from its floor was in the way: four of 768 went to the wrong side, and that can jam ...
-    half_foot: float = 36.8        # ... and their lower edges.  They lean like the cards of the inner piles, whose feet need more room than their tops
+    half_foot: float = 34.3        # ... and their lower edges.  The feet of an inner pile creep out as far as this lets them.  At 36.8 a full pile leaned so much that the next card came down on it
     sway: float = 44.8             # mm: the pin of the crank disc runs so far from its axle
     wave: tuple = (20.1, -11.7, -54.9, 33.4)   # mm: the slot that guides the pin is not straight but a flat S (`swerve`).  So the hopper is slower while a card drops on an inner pile, and stays at the right distance from the middle wall.  And it is still fast enough when it lets go of an outer card, so that the card tips outwards
     knob: tuple = (44.0, 38.5)     # mm from the axle of the disc; degrees ahead of the pin.  There the hand has to push least, and most evenly: see `Turn`

@@ -3858,10 +3858,17 @@ class TestTheGliderOnPaper:
         foot = g.half_foot - (g.fin + g.half) / 2 - g.rib[0] - g.rib[1]
         assert 35 < most and most * 0.58 < foot
 
-    def test_the_low_walls_lean_like_the_cards(self):
-        """The foot of a pile needs more room than its top: the top leans on the wall, the foot stands behind a rail."""
+    def test_the_foot_of_a_low_wall_keeps_the_feet_of_a_pile_together(self):
+        """They creep away from their wall until the foot of the low wall stops them.  There must be room for 35 cards, but not for much more: else a full pile leans, and the next card comes down on it."""
         g = self.G
-        assert math.degrees(math.atan2(g.half_foot - g.half_at, g.ridge)) == pytest.approx(math.degrees(math.asin((g.rib[0] + g.rib[1]) / 67)), abs=1.5)
+        room = g.half_foot - g.half / 2 - g.toe[1] - g.fin / 2 - g.rib[0] - g.rib[1]
+        assert 35 * 0.58 < room < 35 * 0.58 + 5
+
+    def test_a_full_outer_pile_ends_before_the_place_where_the_hopper_turns(self):
+        """35 cards, loose: 0.6 mm each.  With the walls at 71 mm there was only 1 mm between the last one and the next card."""
+        g = self.G
+        free = lambda wall: wall - g.fin / 2 - 35 * 0.6 - np.abs(g.place(np.linspace(0, TAU, 720))).max()                   # noqa: E731
+        assert free(71.0) < 1.5 < 2.5 < free(g.outer)
 
     # one card at a time
     @pytest.mark.parametrize("sleeve, gate", [(0.58, Glider().gate), (0.63, Glider().gate), (0.8, TWO_SLEEVES["g"].gate)], ids=["normal", "thick", "double"])
@@ -4371,6 +4378,13 @@ class TestWhatTheGliderTaught:
         and went to the wrong side.  It hung across the wall, and the one after it ran into it.  Now the low walls stand 1.5 mm further out, and the slot of the post brings the hopper half a millimetre further in."""
         room = lambda g: self.beside_the_edge(g, inner=True, seed=11, timestep=5e-5, feeder=dict(strips=5, curl=bow))          # noqa: E731
         assert room(Glider(**self.BEFORE)) < 0.5 < 3.5 < room(Glider())
+
+    @pytest.mark.parametrize("room, clean", [(dict(outer=71.0, half_foot=36.8), False), ({}, True)], ids=["as it was", "now"])
+    def test_a_tray_that_is_more_than_full_still_takes_the_last_cards(self, room, clean):
+        """One of three whole decks of 140 cards jammed.  The last cards start a little later, because they rub on the plate, and a full pile stood so far out that they slid down its face.  The hopper did not wait, and dragged them over the pile.
+        That is rare with 140 cards, so here it is 148.  Now the outer walls stand 2 mm further out, and the feet of the low walls 2.5 mm further in.  Each of the two alone was not enough."""
+        deck = GliderRig(n=148, already=136, seed=10, upto="slots", hand=Turn(deal=2.6), g=replace(Glider(), **room)).run()
+        assert (deck.wrong == []) is clean
 
     def test_what_the_inner_piles_get_the_outer_ones_must_not_lose(self):
         """At first only the walls were moved.  Then a flat card for an outer pile met the tops of the cards that lean there, and a deck jammed.  So now the roller lets go of a card 1.2 degrees later, when the hopper is further out.
