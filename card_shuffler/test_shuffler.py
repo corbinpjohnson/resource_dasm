@@ -4345,24 +4345,38 @@ class TestWhatTheGliderTaught:
         assert self.lost(**bent) == 0
         assert self.lost(**bent, g=Glider(ridge=0.0)) >= 4
 
+    BEFORE = dict(half_at=31.9, half_foot=35.3, wave=(21.0, -23.1, -33.5, 22.5), aim=20.5)        # the low walls stood 1.5 mm further in
+
     @staticmethod
-    def beside_the_edge(g: Glider, **cards) -> float:
-        """mm: how near the foot of a card for an inner pile passes the upper edge of the low wall.  Below 0 it comes down on the wrong side."""
-        deck = GliderRig(n=16, only=12, seed=11, g=g, hand=Turn(deal=2.6), feeder=dict(strips=5, **cards), timestep=5e-5, watch_every=0.0005, **SLOTS).run()
-        edge, half, near = g.floor_ + g.ridge, 67 / 5 / 2, []
+    def beside_the_edge(g: Glider, inner: bool, above=0.0, **how) -> float:
+        """mm: how near the foot of a card passes the upper edge of the low wall, or a place so much above it.  Below 0 it is on the wrong side."""
+        deck = GliderRig(n=16, only=12, g=g, hand=Turn(deal=2.6), watch_every=0.0005, **SLOTS, **how).run()
+        edge, near = g.floor_ + g.ridge + above, []
+
+        def foot(now, k):
+            """(z, x) of the lower edge of card k"""
+            if len(now) > 8:                                                # a bent one: the middles of its strips
+                return min((p[1] - 67 / 5 / 2, p[0]) for p in now[8][k])
+            x, _, z, w, a, b, c = now[7][k]
+            return z - 33.5 * abs(1 - 2 * (a * a + b * b)), x - 33.5 * 2 * (a * c + w * b) * np.sign(1 - 2 * (a * a + b * b))
         for k, (slot, side) in enumerate(deck.plan[:12]):
-            if (slot, side) in ((0, 1), (1, -1)):
-                foot = lambda now: min((p[1] - half, p[0]) for p in now[8][k])                     # noqa: B023, E731
-                now = next(x for x in deck.record if foot(x)[0] < edge)
-                near.append((foot(now)[1] + now[1] - g.halves[slot]) * side)
+            if ((slot, side) in ((0, 1), (1, -1))) == inner:
+                now = next(x for x in deck.record if foot(x, k)[0] < edge)
+                near.append((foot(now, k)[1] + now[1] - g.halves[slot]) * side)
         return min(near)
 
     @pytest.mark.parametrize("bow", [2, -2], ids=["bulging to the front", "to the back"])
     def test_a_bent_card_springs_up_beside_the_low_wall_and_the_next_one_needs_room(self, bow):
         """A whole deck of bent cards jammed.  A card for an outer pile had landed, sprung up again like a bow and leaned over the low wall.  The next one, for the inner pile, came down 3 mm beside the edge, met the top of the other one,
-        and went to the wrong side.  It hung across the wall, and the one after it ran into it.  Now the low walls stand 2 mm further out, and the slot of the post brings the hopper half a millimetre further in."""
-        before = Glider(half_at=31.9, half_foot=35.3, wave=(21.0, -23.1, -33.5, 22.5))
-        assert self.beside_the_edge(before, curl=bow) < 0.5 < 4 < self.beside_the_edge(Glider(), curl=bow)
+        and went to the wrong side.  It hung across the wall, and the one after it ran into it.  Now the low walls stand 1.5 mm further out, and the slot of the post brings the hopper half a millimetre further in."""
+        room = lambda g: self.beside_the_edge(g, inner=True, seed=11, timestep=5e-5, feeder=dict(strips=5, curl=bow))          # noqa: E731
+        assert room(Glider(**self.BEFORE)) < 0.5 < 3.5 < room(Glider())
+
+    def test_what_the_inner_piles_get_the_outer_ones_must_not_lose(self):
+        """At first only the walls were moved.  Then a flat card for an outer pile met the tops of the cards that lean there, and a deck jammed.  So now the roller lets go of a card 1.2 degrees later, when the hopper is further out.
+        Much later would not do: then most of the outer cards lean the wrong way."""
+        room = lambda g: self.beside_the_edge(g, inner=False, above=8.0, seed=1)                   # noqa: E731
+        assert room(replace(Glider(), aim=20.5)) < room(Glider(**self.BEFORE)) < room(Glider())
 
     @staticmethod
     def torn_along(timestep: float, bow: float) -> list:
