@@ -651,7 +651,7 @@ Small decks, to find the rare faults. "Late" is a card that left the gate clearl
 | Worn roller *and* a fast hand | 24 | 576 | 0 | 37 | 3 |
 | **All** | **720** | **14,424** | **3** | 95 | 14 |
 
-
+**These two tables are from just before the last change, when the low walls stood 2 mm further in. All of it is being run again.**
 
 **At the crank** the hand pushes with 11 N on average and 33 N at the worst moment, when the hopper turns round (the weight of a full mug is 5 N). With very smooth tape on the rails (friction 0.2 instead of 0.3) it is 9 and 29 N, and at 1.5 turns a second 9 and 22 N. The knob goes round a loop of about 8 x 9 cm.
 
@@ -679,6 +679,7 @@ Most of these are tests in `TestWhatTheGliderTaught` and `TestTheHandAtItsCrank`
   So that is a fault of the arithmetic, and no real card has hinges. But the finer step also showed something that the coarse one had hidden, and that is real: in a full hopper of bent cards the roller sometimes finds no card. Some cards at the front hang on the roller after they were dropped in, up to 9 mm too high, and lean on the upper edge of the guard. Nothing jams, the beat just stays empty.
   Flat cards behave alike with both steps. So everything with bent cards is counted with half the step here. With the coarse one, one of ten whole decks and one small deck jammed, both at a hinge.
 - **The last look found a real one.** With the finer step a whole deck of bent cards jammed, and so did a small one in double sleeves with a frantic hand. No hinge was to blame this time. A bent card that lands on an outer pile springs up again like a bow, and its top then leans over the low wall. Just there the next card comes down, for the inner pile, only 3 mm from the wall's edge. Its foot lands on the wrong side, the card hangs across the wall, and the next one runs into it. Of 768 bent cards four passed the edge on the wrong side, two of each bend.
+  Now the low walls stand 2 mm further out, and a slightly different slot in the post brings the hopper half a millimetre further in over the inner piles. Of 768 cards none came nearer to the edge than 1.9 mm, and for the inner piles, where it went wrong, none nearer than 4.5 mm.
 - **Look at the scales.** One small deck of bent cards jammed at the usual speed. The first card had snatched the second one along, and its foot knocked the lip under the gate aside. The springs pushed the lip back too late. In the simulation it weighed 10 g, like that of version 6. The printed one weighs 5 g at most, and it is back in time: then not one of 900 next cards slipped through.
   So the lip must be light. There is a test for that now.
 - **Not every idea helps.** Two strips of soft film under the hopper should have swept the landing place clear. They stirred up the piles: three of four trays jammed. They are gone again.
@@ -720,7 +721,7 @@ Others look whether each piece can be brought to its place past those that are t
 - **The hopper moves while you turn.** Keep fingers and sleeves away from its sides.
 - **Tap the deck on the table** at the end. Some cards stand up to 1 cm higher than the others, because their feet rest on the ribs in the tray.
 - **Push bent cards down after you have dropped them in, and if at first no card comes, just go on turning.** Some at the front may hang on the roller, up to 9 mm too high. With a full hopper of bent cards and a frantic hand up to 14 beats stayed empty, which is about a second. That alone jams nothing, the cards just come later.
-- **Strongly bent cards can jam it.** Of whole decks with a bow of 2 mm, or 1 mm both ways, 9 of 10 went through. In the other one a card got stuck between hopper and tray: stop, lift it out, go on. It does not matter which way the cards are bent. (A cure is being tested.)
+- **Strongly bent cards could jam it.** The low walls have been moved since, and the cause seems to be gone (see "The last look found a real one" above). The long runs with the new geometry are not finished yet.
 - **Keep the roller's rubber clean and fresh.** With a worn one (friction 0.6 instead of 0.9) about one card in 30 comes late, and with a fast hand one in 16. Some of them fall on the next pile. That does no harm, but it is the sign to wipe or change it. With very grippy sleeves (0.35) as well, every deck jams.
 - Double-sleeved cards need another lip (`lip_double`, 4 g). It goes in the place of the other one.
 

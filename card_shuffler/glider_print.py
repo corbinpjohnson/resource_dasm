@@ -699,7 +699,7 @@ def far_side():
 
 DOOR = G.outer + 2.0
 TONGUE_SCREWS = ((-3.6, -84.0), (3.6, -84.0))
-POST_SCREWS = ((DISC[0] - 4, -84.0), (DISC[0] + 9, -84.0), (DISC[0], -46.0))
+POST_SCREWS = ((DISC[0] - 3, -84.0), (DISC[0] + 9, -84.0), (DISC[0], -46.0))
 
 
 def tongue():

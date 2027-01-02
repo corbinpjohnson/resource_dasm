@@ -36,10 +36,10 @@ class Glider(Wheel):
     slots: int = 4                 # so many cards in a turn of the crank, each on another pile.  Two piles stand in each of two wide slots
     bay: float = 92.3              # the plate goes back so far: a deck of 140 cards, and a little room for the hand
     outer: float = 71.0            # mm: the outer walls stand so far from the middle one ...
-    half_at: float = 31.9          # ... and the upper edges of the low ones between two piles ...
-    half_foot: float = 35.3        # ... and their lower edges.  They lean like the cards of the inner piles, whose feet need more room than their tops
+    half_at: float = 33.9          # ... and the upper edges of the low ones between two piles.  At 31.9 an inner card came down only 3 mm beside it.  There the top of a bent card that had just sprung up from its floor was in the way: four of 768 went to the wrong side, and that can jam ...
+    half_foot: float = 37.3        # ... and their lower edges.  They lean like the cards of the inner piles, whose feet need more room than their tops
     sway: float = 44.8             # mm: the pin of the crank disc runs so far from its axle
-    wave: tuple = (21.0, -23.1, -33.5, 22.5)   # mm: the slot that guides the pin is not straight but a flat S (`swerve`).  So the hopper is slower while a card drops on an inner pile, and stays at the right distance from the middle wall.  And it is still fast enough when it lets go of an outer card, so that the card tips outwards
+    wave: tuple = (20.1, -11.7, -54.9, 33.4)   # mm: the slot that guides the pin is not straight but a flat S (`swerve`).  So the hopper is slower while a card drops on an inner pile, and stays at the right distance from the middle wall.  And it is still fast enough when it lets go of an outer card, so that the card tips outwards
     knob: tuple = (44.0, 38.5)     # mm from the axle of the disc; degrees ahead of the pin.  There the hand has to push least, and most evenly: see `Turn`
     heavy: float = 0.29            # kg: the hopper with all that rides on it, but no cards
     swap: tuple = (0.5, 0.6, 0.74, 0.92)       # of a round of the rubber: from the first to the second the strips go back, from the third to the fourth they come out.  So a pin and its lever do it (pindrum.py)

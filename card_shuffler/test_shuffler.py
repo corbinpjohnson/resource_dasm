@@ -4346,6 +4346,25 @@ class TestWhatTheGliderTaught:
         assert self.lost(**bent, g=Glider(ridge=0.0)) >= 4
 
     @staticmethod
+    def beside_the_edge(g: Glider, **cards) -> float:
+        """mm: how near the foot of a card for an inner pile passes the upper edge of the low wall.  Below 0 it comes down on the wrong side."""
+        deck = GliderRig(n=16, only=12, seed=11, g=g, hand=Turn(deal=2.6), feeder=dict(strips=5, **cards), timestep=5e-5, watch_every=0.0005, **SLOTS).run()
+        edge, half, near = g.floor_ + g.ridge, 67 / 5 / 2, []
+        for k, (slot, side) in enumerate(deck.plan[:12]):
+            if (slot, side) in ((0, 1), (1, -1)):
+                foot = lambda now: min((p[1] - half, p[0]) for p in now[8][k])                     # noqa: B023, E731
+                now = next(x for x in deck.record if foot(x)[0] < edge)
+                near.append((foot(now)[1] + now[1] - g.halves[slot]) * side)
+        return min(near)
+
+    @pytest.mark.parametrize("bow", [2, -2], ids=["bulging to the front", "to the back"])
+    def test_a_bent_card_springs_up_beside_the_low_wall_and_the_next_one_needs_room(self, bow):
+        """A whole deck of bent cards jammed.  A card for an outer pile had landed, sprung up again like a bow and leaned over the low wall.  The next one, for the inner pile, came down 3 mm beside the edge, met the top of the other one,
+        and went to the wrong side.  It hung across the wall, and the one after it ran into it.  Now the low walls stand 2 mm further out, and the slot of the post brings the hopper half a millimetre further in."""
+        before = Glider(half_at=31.9, half_foot=35.3, wave=(21.0, -23.1, -33.5, 22.5))
+        assert self.beside_the_edge(before, curl=bow) < 0.5 < 4 < self.beside_the_edge(Glider(), curl=bow)
+
+    @staticmethod
     def torn_along(timestep: float, bow: float) -> list:
         """mm, smallest first.  A bent card slides by at 1.7 m/s.  The round foot of the next card swings against it and is held back from above, like in the hopper.  So far it gets torn along; in 40 tries, with the hinge a little further on each time."""
         import mujoco
