@@ -4329,10 +4329,10 @@ class TestWhatTheGliderTaught:
         assert self.lost(**bent, g=Glider(ridge=0.0)) >= 4
 
     @staticmethod
-    def torn_along(timestep: float, bow: float, knees: bool = False) -> list:
+    def torn_along(timestep: float, bow: float) -> list:
         """mm, smallest first.  A bent card slides by at 1.7 m/s.  The round foot of the next card swings against it and is held back from above, like in the hopper.  So far it gets torn along; in 40 tries, with the hinge a little further on each time."""
         import mujoco
-        rig, MM, far = Rig(strips=5, curl=bow, seam=True, knees=knees, timestep=timestep), 1e-3, []
+        rig, MM, far = Rig(strips=5, curl=bow, seam=True, timestep=timestep), 1e-3, []
         card = rig._card(0, 0.6).replace("<freejoint/>", '<joint type="slide" axis="0 0 1"/>')
         for i in range(40):
             foot = (f'<body pos="{1.6*MM} 0 {(-55 + 6*i/40)*MM}"><joint name="side" type="slide" axis="1 0 0"/><joint name="along" type="slide" axis="0 0 1" frictionloss="2"/>'
@@ -4355,10 +4355,6 @@ class TestWhatTheGliderTaught:
         usual, fine = self.torn_along(1e-4, bow), self.torn_along(5e-5, bow)
         assert usual[20] < 0.7 and usual[-1] > 2
         assert fine[-1] < 0.8
-
-    def test_round_hinges_do_it_a_little_less_and_the_glider_has_them(self):
-        assert self.torn_along(1e-4, 2, knees=True)[-1] < 0.8 * self.torn_along(1e-4, 2)[-1]
-        assert GliderRig(feeder=dict(strips=5)).rig().knees and not WheelRig().rig().knees
 
     def test_a_stiff_plate_can_jam_where_no_card_would(self):
         """Most runs have cards like stiff plates, because those are quick to compute.  In one of 36 machines with errors such a plate stood between the lip and the pile, 0.4 mm away from the puller, and nothing pulled it.

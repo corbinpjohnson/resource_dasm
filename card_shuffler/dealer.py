@@ -206,7 +206,6 @@ class Rig:
     curl_mixed: bool = False       # each card bows one way or the other at random
     bent_edge: float = 0.0         # degrees, the leading strip of every third card; the sign is the way
     seam: bool = False             # foot and tail are round, like the welded seam of a sleeve: a sharp foot catches in the hinges of its neighbour, which no real card has
-    knees: bool = False            # the hinges are round too, with no edge of a strip between them
     hard: tuple = (0.95, 0.99)     # MuJoCo's solimp: how little a thing gives that is squeezed between two others
     give_up: float = 2.5           # stop after this many times the turns it should need
 
@@ -311,14 +310,10 @@ class Rig:
         xml = ""
         ends = [geom] * n
         if self.seam and not self.across:
-            def strip(above, below):                                    # what is at its two ends: "round" like a seam, "knee": a hinge with a round edge around it, "": a hinge, square
-                up, down = (half[1] - {"round": t / 2, "knee": t / 4, "": 0}[x] for x in (above, below))
-                def rod(z):
-                    return f'<geom type="capsule" class="card" pos="0 0 {z*MM}" size="{t/2*MM} {(half[0]-t/2)*MM}" euler="{math.pi/2} 0 0" mass="0"/>'
-                return (f'<geom type="box" class="card" pos="0 0 {(up-down)/2*MM}" size="{t/2*MM} {half[0]*MM} {(up+down)/2*MM}" mass="{0.0023/n}"/>'
-                        + (rod(half[1] - t / 2) if above == "round" else "") + (rod(t / 2 - half[1]) if below == "round" else rod(-half[1]) if below == "knee" else ""))
-            knee = "knee" if self.knees else ""
-            ends = [strip("round" if i == 0 else knee, "round" if i == n - 1 else knee) for i in range(n)]
+            def end(way):                                               # way 1: the round side is up
+                return (f'<geom type="box" class="card" pos="0 0 {-way*t/4*MM}" size="{t/2*MM} {half[0]*MM} {(half[1]-t/4)*MM}" mass="{0.0023/n}"/>'
+                        f'<geom type="capsule" class="card" pos="0 0 {way*(half[1]-t/2)*MM}" size="{t/2*MM} {(half[0]-t/2)*MM}" euler="{math.pi/2} 0 0" mass="0"/>')
+            ends[0], ends[-1] = end(1), end(-1)
         for i in reversed(range(1, n)):
             xml = (f'<body name="c{k}_{i}" pos="{step}"><joint type="hinge" axis="{axis}" pos="{at}" stiffness="{k_hinge}" '
                    f'springref="{sign*self._bends(k)[i-1]}" damping="{k_hinge*2e-4}"/>{ends[i]}{xml}</body>')
