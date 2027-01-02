@@ -593,8 +593,8 @@ gets another pile than it would have.
 | Time to crank 100 cards | not stated | 15 s at an easy 2.1 turns a second, 12 s at 2.6; 45 s for three passes | open |
 | Single-sleeved cards | about 120, at most 140 | **140** | even or ours |
 | Double-sleeved cards | not with this model: somebody else drew [another one](https://www.printables.com/model/1106745-card-shuffler-for-double-sleeved-magic-the-gatheri) for them | **100**, with another lip under the gate (4 g, 11 minutes to print) | **ours** |
-| Bent cards | not stated | 2 mm of bow: **8 of 8 whole decks clean** | open |
-| Printing, layers of 0.2 mm | 21.7 to 23.3 h | **15.0 h**, 347 g, by a slicer, 2 walls, speeds like those of a Bambu printer | **ours** |
+| Bent cards | not stated | 2 mm of bow: **4 of 4 whole decks clean** | open |
+| Printing, layers of 0.2 mm | 21.7 to 23.3 h | **15.1 h**, 346 g, by a slicer, 2 walls, speeds like those of a Bambu printer | **ours** |
 | Size | about 24 x 13 x 16.5 cm (one [seller](https://www.etsy.com/nz/listing/1744171190/hand-crank-card-shuffler-steampunk-style)) | **20 x 13 x 16.5 cm; 24 cm** with the hopper at both ends of its way | **ours**, by a little |
 | Bought parts | 9 to 12 ball bearings, 36 screws, O-rings | no ball bearings, 36 screws, a steel rod, silicone tube, foam, springs, rubber bands | even |
 | Built and used | **hundreds of times, 4.9 stars** | **never** | **his** |
@@ -607,48 +607,45 @@ MuJoCo, final geometry, with a model of a hand at the crank: 0.5 kg, it wants to
 
 | Whole deck | Clean | Time, from the first turn of the crank |
 |---|---|---|
-| 100 cards | 4 of 4 | 15.0 to 15.4 s |
-| 100 cards, a frantic hand (2.6 turns a second) | 2 of 2 | 12.2 and 13.4 s |
-| 100 cards, a slow hand (1.0) | 1 of 1 | 31.6 s |
-| 100 cards, a hand that stops five times and turns back a little | 1 of 1 | 18.5 s |
-| 60 cards; 120; 120 with a frantic hand | 3 of 3 | 9.3 s; 19.5 s; 15.3 s |
-| 140 cards | 4 of 4 | 20.4 to 21.0 s |
-| 140 cards, a frantic hand | 4 of 4 | 16.7 to 17.2 s |
-| 100 cards, double-sleeved | 4 of 4 | 14.2 to 15.2 s |
-| 100 cards, double-sleeved, a frantic hand | 4 of 4 | 12.8 to 13.4 s |
-| 100 cards, grippy sleeves; slippery ones; thin ones; thick ones; a worn roller; a rough floor in the tray | 6 of 6 | 14.0 to 17.1 s |
-| 100 cards, bowed 2 mm forward; bowed 2 mm back; bent 1 mm, both ways mixed | 8 of 8 | 14.4 to 16.1 s |
-| **100 cards in a machine with errors** (see below) | 24 of 24 | 12.5 to 20.0 s |
+| 100 cards | 3 of 3 | 15.3 to 16.1 s |
+| 100 cards, a frantic hand (2.6 turns a second) | 1 of 1 | 12.4 s |
+| 100 cards, a slow hand (1.0) | 1 of 1 | 31.7 s |
+| 100 cards, a hand that stops five times and turns back a little | 1 of 1 | 20.4 s |
+| 60 cards | 1 of 1 | 9.4 s |
+| 120 cards | 1 of 1 | 19.6 s |
+| 140 cards | 2 of 2 | 20.6 s and 21.2 s |
+| 140 cards, a frantic hand | 1 of 1 | 17.5 s |
+| 100 cards, double-sleeved | 2 of 2 | 14.3 s and 15.0 s |
+| 100 cards, double-sleeved, a frantic hand | 1 of 1 | 13.0 s |
+| 100 cards, grippy sleeves; slippery ones; thin ones; thick ones; a worn roller | 5 of 5 | 14.3 to 17.2 s |
+| 100 cards, bowed 2 mm forward; bowed 2 mm back; bent 1 mm, both ways mixed | being counted | |
+| 100 bent cards *and* a frantic hand | 4 of 4 | 12.2 to 13.3 s |
+| **100 cards in a machine with errors** (see below) | **35 of 36** | 12.6 to 20.5 s |
 
-**Machines with errors.** Nobody prints a part as it is drawn. So each of these 24 decks went through another machine, in which every measure was off by chance: the gate by up to 0.12 mm, the walls by 0.6 mm, the timing by 2.5 degrees, the springs and bands by a quarter, the friction of sleeves,
-foam and tape by a fifth or more, and the hand made between 1.6 and 2.6 turns a second. (`as_printed` in `glider.py`.) No card got lost and none got stuck. In one machine the roller slipped now and then and a card came a place or three later; in one deck some cards still stood at a slant after the push, and a tap on the table puts them straight.
+**Machines with errors.** Nobody prints a part as it is drawn. So each of these 36 decks went through another machine, in which every measure was off by chance: the gate by up to 0.12 mm, the walls by 0.6 mm, the timing by 2.5 degrees, the springs and bands by a quarter, the friction of sleeves,
+foam and tape by a fifth or more, and the hand made between 1.6 and 2.6 turns a second. (`as_printed` in `glider.py`.) 35 dealt all 100 cards singly, one jammed. That one was the fault of the stiff plates that stand for cards in these runs, and no real card could do it (see "A stiff plate is not a card" below): with cards that bend, the same machine dealt four whole decks out of four.
 
-(This second table is from just before the last change, the stiffer springs of the lip. It is being run again.)
+Small decks, to find the rare faults. "Late" is a card that left the gate a quarter of a turn or more after its pin: it nearly always falls on the next pile, and nobody will notice. Bent cards are bowed by 2 mm, or by 1 mm with both ways mixed.
 
-Small decks, to find the rare faults. "Late" is a card that left the gate a quarter of a turn or more after its pin: it nearly always falls on the next pile, and nobody will notice.
+| | Decks | Cards | Lost or jammed | Late | On the next pile |
+|---|---|---|---|---|---|
+| Normal | 24 | 576 | 0 | 0 | 0 |
+| A fast hand, 2.6 turns a second | 24 | 576 | 0 | 0 | 0 |
+| A frantic one, 2.8 | 24 | 576 | 0 | 0 | 0 |
+| A slow one, 1.0 | 24 | 576 | 0 | 0 | 0 |
+| Double sleeves (0.8 mm), a fast hand | 24 | 576 | 0 | 1 | 0 |
+| Thin sleeves (0.5 mm) and thick ones (0.63 mm), a fast hand | 48 | 1152 | 0 | 2 | 1 |
+| Very grippy ones (0.35) | 24 | 576 | 0 | 5 | 0 |
+| Bent cards | 72 | 1152 | 0 | 0 | 0 |
+| Bent cards, a fast hand | 72 | 1152 | 0 | 1 | 0 |
+| Bent cards in double sleeves, a fast hand | 48 | 768 | 0 | 5 | 0 |
+| Worn roller (friction 0.6 instead of 0.9) | 24 | 576 | 0 | 20 | 6 |
+| Worn roller *and* a fast hand | 24 | 576 | 0 | 53 | 8 |
+| **All** | **432** | **8,832** | **0** | 87 | 15 |
 
-| | Decks | Cards | Lost or jammed | Late |
-|---|---|---|---|---|
-| Normal | 32 | 768 | 0 | 2 |
-| The last 20 of 140 cards, the tray nearly full | 12 | 240 | 0 | 1 |
-| The same with a frantic hand; with a slow one | 24 | 480 | 0 | 0 |
-| The last 18 of 100 double-sleeved cards | 12 | 216 | 0 | 0 |
-| Bowed 2 mm forward | 36 | 576 | 0 | 2 |
-| Bowed 2 mm back | 36 | 576 | 0 | 0 |
-| Bent 1 mm, both ways mixed | 36 | 576 | 0 | 0 |
-| A slow hand, 1.0 turn a second | 16 | 384 | 0 | 0 |
-| A frantic hand, 2.6 turns a second | 16 | 384 | 0 | 0 |
-| A hand that stops twice and turns back a little | 16 | 384 | 0 | 1 |
-| A heavy hand (1 kg), a soft one | 32 | 768 | 0 | 0 |
-| Rough rails (friction 0.4) | 16 | 384 | 0 | 1 |
-| Slippery sleeves (friction 0.15), grippy ones (0.3) | 32 | 768 | 0 | 0 |
-| Very grippy ones (0.35) | 24 | 576 | 0 | 3 |
-| Worn roller (friction 0.6 instead of 0.9) | 16 | 384 | 0 | **15** |
-| Thin sleeves (0.5 mm), thick ones (0.63 mm) | 32 | 768 | 0 | 1 |
-| Double sleeves (0.8 mm) | 16 | 384 | 0 | 1 |
-| Double sleeves, a frantic hand | 88 | 2112 | 0 | **13** |
+(This second table is from just before the last change, the stronger springs of the shoe. It is being run again.)
 
-**At the crank** the hand pushes with 6 N on average and 26 N at the worst moment, when the hopper turns round (the weight of a full mug is 5 N). With smooth tape on the rails it is 4 and 19 N. The knob goes round a loop of about 8 x 9 cm.
+**At the crank** the hand pushes with 11 N on average and 33 N at the worst moment, when the hopper turns round (the weight of a full mug is 5 N). With very smooth tape on the rails (friction 0.2 instead of 0.3) it is 9 and 29 N, and at 1.5 turns a second 9 and 22 N. The knob goes round a loop of about 8 x 9 cm.
 
 ### What the simulation taught
 
@@ -661,17 +658,31 @@ Most of these are tests in `TestWhatTheGliderTaught` and `TestTheHandAtItsCrank`
   force it takes. A sum on paper did. The slope is now 1.4 to 1.
 - **A bent card hops when it lands**, by 3 to 5 mm, sometimes by 10. If its top stands out of the tray just then, the hopper folds it over the wall. So the top of the machine went down by 2.6 mm, and the floor of the tray too.
 - **The low wall between two piles must be there, and thin.** Without it a bent card falls to the other side and lies across the slot. With an edge of 1.2 mm now and then the foot of a bent card stood on it; now the edge is 0.5 mm, one line of plastic.
-- **A slower puller is better.** The rubber sleeves that pull a card out of the gate ran 2.5 times as fast as the roller. At 2.0 the cards land more gently, and bent ones stopped crossing their feet.
+- **A slower puller is better.** The rubber sleeves that pull a card out of the gate ran 2.5 times as fast as the roller. At 2.0 the cards landed more gently, and bent ones stopped crossing their feet. Every single trouble had been tried by then, but not two at once. Bent cards *and* a fast hand lost cards in 4 of 32 small decks:
+  a bent card lands, bends further, jumps up like a bow, and the passing hopper folds it over the middle wall. At 1.8 that still happened in one deck of 120. At 1.6 it did not happen in any of 120, with the timing of the next point.
+- **Change one thing, and check what hangs on it.** The slower puller let go of the cards later. By then the hopper was already on its way back, and of the cards for the two outer piles most leaned on the low wall instead of the outer one. Small decks did not mind. Of whole decks with bent cards and a fast hand, one in four jammed: the tops of those cards stood where the next one comes down.
+  Now the roller takes hold a little earlier, and the low wall is 9 mm lower, so that an early card does not land on top of it. From the time when too many cards lean the wrong way to the time when the first one hits the wall it is four degrees of the crank. The timing sits in the middle.
+- **The roller's foam and the rubber bands must match.** The bands press the deck against the roller, and with 5 N when the hopper was nearly empty a worn roller slipped there: in a whole deck the last six cards came late, and two jammed. So the bands got 8 N, and that was fine in 432 small decks.
+  In whole decks it was not: of 100 cards bent forward many stayed where they were, turn after turn. The roller reaches 0.8 mm through the guard, and its soft foam could press with no more than 8 N. A full hopper pushed with 13 N; the guard got the rest, and clamped the card. Now the foam is a little firmer, and the bands are longer: they pull with 10 N at the end and 14 N behind 140 cards, and the roller presses with 10 N.
+- **What pulls must be much stronger than what holds.** When the bands got firmer, nobody looked at the puller under the gate. In one of 24 machines with random errors its springs were weak, its rubber was worn and the bands were strong: a card stayed halfway out, and the hopper struck it against a wall. So the springs of the shoe went from 12 to 18 N. That makes the crank heavier, by 2 or 3 N.
+- **A stiff plate is not a card.** Most runs here have cards like stiff plates, because those are quick to compute. In one machine with errors such a plate stood a little askew between the lip and the pile, 0.4 mm away from the puller, so nothing pulled it. The hopper moved on, used the plate as a post and broke the whole pile with 16,000 N.
+  A real sleeved card buckles at 2 N, and bends those 0.4 mm with less than half a newton. With cards that bend (they take five times as long to compute) the same machine dealt the same deck without a fault, and three others. So nothing was changed for it. But it shows that a simulation can be wrong in both directions.
+- **Nor is a row of strips.** A bent card is five strips on hinges here. One of ten whole decks of them jammed: just when a hinge of one card came past the foot of the next, it hooked that card and tore it through the gate. Of 912 cards four got such a jolt, all of them at a hinge. With seven strips it was 21, and the places moved along with the hinges. With half the time step it was one.
+  So that is a fault of the arithmetic, and no real card has hinges. But the finer step also showed something that the coarse one had hidden, and that is real: in a full hopper of bent cards the roller sometimes finds no card. Some cards at the front hang on the roller after they were dropped in, up to 9 mm too high, and lean on the upper edge of the guard. Nothing jams, the beat just stays empty.
+  Flat cards behave alike with both steps. So bent whole decks are counted with half the step.
+- **Look at the scales.** One small deck of bent cards jammed at the usual speed. The first card had snatched the second one along, and its foot knocked the lip under the gate aside. The springs pushed the lip back too late. In the simulation it weighed 10 g, like that of version 6. The printed one weighs 5 g at most, and it is back in time: then not one of 900 next cards slipped through.
+  So the lip must be light. There is a test for that now.
+- **Not every idea helps.** Two strips of soft film under the hopper should have swept the landing place clear. They stirred up the piles: three of four trays jammed. They are gone again.
 - **A short cut in the tests was too kind.** To save time, "the last 20 of 140 cards" were tried with 120 cards already in the tray, neatly stacked. All fine. Then came whole decks, and two out of three with 140 cards jammed, two out of four with double sleeves, too.
   A leaning card pushes its own foot away from its wall. In a real pile the feet had crept to the low wall, the next card had to stand on them, and the hopper folded it over the wall. Now the low wall gets wider at the bottom, like a steep roof: each card slides down on it and
   pushes the feet back. The same decks went through, and 16 new ones.
 - **A heavy deck in a fast hand needs a firm band.** At 2.6 turns a second the hopper turns round five times a second, and 140 cards weigh a third of a kilogram. With the soft band of version 6 the deck left the guard for a moment, and a card fell in front of it: four of four jammed.
   With a band that pulls harder the thicker the deck is, four of four came out clean.
-- **The lip under the gate needs stiff springs.** All 36 small decks of bowed cards had come out clean, but one whole deck jammed. The foot of the next card had slipped into the gate beside the first one, pushed the lip back by 0.15 mm and wedged both. The first card came out at half speed,
-  the hopper went on without waiting, and folded it over the middle wall. With 40 N instead of 20 the same deck, up to that moment the same in every detail, went on without a fault, and with double sleeves in a fast hand the lip was pushed open not once instead of 26 times.
+- **A stronger spring was the wrong cure.** About once in a hundred bowed cards the foot of the next card slips into the gate beside the first one. The lip gives way and squeezes both. When a whole deck jammed that way, the lip got springs of 40 N instead of 20. That deck went through, a test was written for it, and it passed.
+  Then a longer run had a deck jam in the same manner. The squeeze itself brakes the first card, with 0.4 of the springs' force, and the puller had only 11 N then. So now the springs are weak, 10 N. The second foot still slips in, but the first card does not even get late, and the rubber edge under the lip holds the second one back.
 - **Parts that fit are not yet a machine.** No two parts were ever in the same place, whatever the crank did, and still nobody could have put this one together: the arm of the strips had a foot wider than the window it reaches through. A search that takes the model apart
-  one piece at a time found that, and two more like it. Then the screws, one by one: three were too long and would have stopped the shoe, the puller and the pins, two would have come out where the cards are, one did not hold its gear. And one rubber band had no hook. In a physics
-  engine a force needs none.
+  one piece at a time found that, and two more like it. Then the screws, one by one: three were too long and would have stopped the shoe, the puller and the pins, two would have come out where the cards are, one did not hold its gear. And one rubber band had no hook, and the lip and the strips had nothing to stop them where the
+  simulation stops them: their springs would have shut the gate. In a physics engine a force needs no hook, and a stop is a number.
 - **A post that is strong enough does not look it.** The first one would have bent by 4 mm under the hopper's weight. With 10 mm of plastic on both sides of its slot it is 1 mm.
 
 ### The parts
@@ -681,8 +692,8 @@ Others look whether each piece can be brought to its place past those that are t
 
 **To print:** [`out_glider`](out_glider) holds the pieces, each lying as it is printed. 0.2 mm layers, 2 walls, 15 % infill, PLA or PETG. The frame, the tray and the strips need supports, the others none. Two idlers, 2 thick pins (`pin_full`) and 9 slim ones (`pin_slim`), of all others one.
 
-**To buy:** 36 screws M3 (sunk heads: 22 of 12 mm, 4 of 10 mm, 5 of 8 mm; flat heads: 1 of 12 mm, 1 of 8 mm, 3 of 6 mm); a steel rod of 5 mm, 10.1 cm long; silicone tube on it (outside 13 mm); 3 mm of foam rubber for the roller; 2 mm of slow foam with smooth tape on it for the tray's floor; a strip of cork, 1 mm, for the plate; a strip of rubber, 1 mm, for the lip;
-4 small springs of 10 N for the lip and 3 of 4 N for the shoe; 2 long rubber bands for the plate (together 5 N with the hopper empty, 12 N with 140 cards in it); a small one for the strips (2 N when it is 33 mm long). Smooth tape for the rails.
+**To buy:** 36 screws M3 (sunk heads: 22 of 12 mm, 4 of 10 mm, 5 of 8 mm; flat heads: 1 of 12 mm, 1 of 8 mm, 3 of 6 mm); a steel rod of 5 mm, 10.1 cm long; silicone tube on it (outside 13 mm); 3 mm of medium sponge rubber for the roller (a strip of 1 cm2 needs about 4 N to give by a quarter); 2 mm of slow foam with smooth tape on it for the tray's floor; a strip of cork, 1 mm, for the plate; a strip of rubber, 1 mm, for the lip;
+4 soft springs of 2.5 N for the lip, about as strong as those in ballpoint pens, and 3 of 6 N for the shoe; 2 long rubber bands for the plate (long and thin, so that they pull nearly alike all the way: together 10 N with the hopper empty, 14 N with 140 cards in it); a small one for the strips (2 N when it is 33 mm long). Smooth tape for the rails.
 
 **Putting it together:** the [film](glider_build.mp4) or the pictures below, 32 steps. Before you start, glue the foam rubber on the roller, the cork on the plate, the rubber on the lip, and the foam with its tape into the tray. All that is needed is a screwdriver and a drop of glue.
 
@@ -698,7 +709,8 @@ Others look whether each piece can be brought to its place past those that are t
 - **Hold the frame with the other hand.** The hopper weighs 0.3 kg and goes to and fro twice a second. At full speed it pushes the frame sideways with up to 16 N, and the whole machine weighs less than that.
 - **The hopper moves while you turn.** Keep fingers and sleeves away from its sides.
 - **Tap the deck on the table** at the end. Some cards stand up to 1 cm higher than the others, because their feet rest on the ribs in the tray.
-- A worn roller slips now and then, and a card falls one pile later. That does no harm, but it is the sign to change the rubber.
+- **Push bent cards down after you have dropped them in, and if at first no card comes, just go on turning.** Some at the front may hang on the roller, up to 9 mm too high. With a full hopper of bent cards and a frantic hand up to 14 beats stayed empty, which is about a second. Nothing jams, and all the cards come out.
+- **Keep the roller's rubber clean and fresh.** With a worn one (friction 0.6 instead of 0.9) about one card in 25 comes late, and with a fast hand one in six. Some of them fall on the next pile. That does no harm, but it is the sign to wipe or change it. With very grippy sleeves (0.35) as well, every deck jams.
 - Double-sleeved cards need another lip (`lip_double`, 4 g). It goes in the place of the other one.
 
       python glider.py "n=100, seed=1"                     # one whole deck, some minutes
