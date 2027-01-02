@@ -593,7 +593,7 @@ gets another pile than it would have.
 | Time to crank 100 cards | not stated | 15 s at an easy 2.1 turns a second, 12 s at 2.6; 45 s for three passes | open |
 | Single-sleeved cards | about 120, at most 140 | **140** | even or ours |
 | Double-sleeved cards | not with this model: somebody else drew [another one](https://www.printables.com/model/1106745-card-shuffler-for-double-sleeved-magic-the-gatheri) for them | **100**, with another lip under the gate (4 g, 11 minutes to print) | **ours** |
-| Bent cards | not stated | 2 mm of bow: **7 of 8 whole decks clean** | open |
+| Bent cards | not stated | bowed by 2 mm, or by 1 mm both ways: **9 of 10 whole decks clean**, one jammed | open |
 | Printing, layers of 0.2 mm | 21.7 to 23.3 h | **15.1 h**, 346 g, by a slicer, 2 walls, speeds like those of a Bambu printer | **ours** |
 | Size | about 24 x 13 x 16.5 cm (one [seller](https://www.etsy.com/nz/listing/1744171190/hand-crank-card-shuffler-steampunk-style)) | **20 x 13 x 16.5 cm; 24 cm** with the hopper at both ends of its way | **ours**, by a little |
 | Bought parts | 9 to 12 ball bearings, 36 screws, O-rings | no ball bearings, 36 screws, a steel rod, silicone tube, foam, springs, rubber bands | even |
@@ -610,7 +610,7 @@ MuJoCo, final geometry, with a model of a hand at the crank: 0.5 kg, it wants to
 | 100 cards | 3 of 3 | 15.3 to 16.1 s |
 | 100 cards, a frantic hand (2.6 turns a second) | 1 of 1 | 12.4 s |
 | 100 cards, a slow hand (1.0) | 1 of 1 | 31.7 s |
-| 100 cards, a hand that stops five times and turns back a little | 1 of 1 | 20.4 s |
+| 100 cards, a hand that stops five times and turns back, farther than the pawl allows | 1 of 1 | 20.4 s |
 | 60 cards | 1 of 1 | 9.4 s |
 | 120 cards | 1 of 1 | 19.6 s |
 | 140 cards | 2 of 2 | 20.6 s and 21.2 s |
@@ -618,14 +618,14 @@ MuJoCo, final geometry, with a model of a hand at the crank: 0.5 kg, it wants to
 | 100 cards, double-sleeved | 2 of 2 | 14.3 s and 15.0 s |
 | 100 cards, double-sleeved, a frantic hand | 1 of 1 | 13.0 s |
 | 100 cards, grippy sleeves; slippery ones; thin ones; thick ones; a worn roller | 5 of 5 | 14.3 to 17.2 s |
-| 100 cards, bowed 2 mm forward; bowed 2 mm back; bent 1 mm, both ways mixed | 3 of 4 | 14.4 to 15.8 s |
+| 100 cards, bowed 2 mm forward; bowed 2 mm back; bent 1 mm, both ways mixed | 5 of 6 | 14.0 to 15.8 s |
 | 100 bent cards *and* a frantic hand | 4 of 4 | 12.2 to 13.3 s |
 | **100 cards in a machine with errors** (see below) | **35 of 36** | 12.6 to 20.5 s |
 
 **Machines with errors.** Nobody prints a part as it is drawn. So each of these 36 decks went through another machine, in which every measure was off by chance: the gate by up to 0.12 mm, the walls by 0.6 mm, the timing by 2.5 degrees, the springs and bands by a quarter, the friction of sleeves,
 foam and tape by a fifth or more, and the hand made between 1.6 and 2.6 turns a second. (`as_printed` in `glider.py`.) 35 dealt all 100 cards singly, one jammed. The cause was most likely the stiff plates that stand for cards in these runs (see "A stiff plate is not a card" below): with cards that bend, the same machine dealt four whole decks out of four.
 
-Small decks, to find the rare faults. "Late" is a card that left the gate a quarter of a turn or more after its pin: it nearly always falls on the next pile, and nobody will notice. Bent cards are bowed by 2 mm, or by 1 mm with both ways mixed, and counted with a finer time step (why: see "Nor is a row of strips" below).
+Small decks, to find the rare faults. "Late" is a card that left the gate clearly later than the others. Most of them still fall on their own pile, some on the next one, and nobody will notice. Bent cards are bowed by 2 mm, or by 1 mm with both ways mixed, and counted with a finer time step (why: see "Nor is a row of strips" below).
 
 | | Decks | Cards | Lost or jammed | Late | On the next pile |
 |---|---|---|---|---|---|
@@ -633,18 +633,25 @@ Small decks, to find the rare faults. "Late" is a card that left the gate a quar
 | A fast hand, 2.6 turns a second | 24 | 576 | 0 | 0 | 0 |
 | A frantic one, 2.8 | 24 | 576 | 0 | 0 | 0 |
 | A slow one, 1.0 | 24 | 576 | 0 | 0 | 0 |
+| A hand that stops six times and turns back as far as the pawl lets it, at 2.1 and at 2.6 turns a second | 48 | 1152 | 0 | 6 | 6 |
+| A heavy hand (1 kg), a soft one | 24 | 576 | 0 | 0 | 0 |
 | Double sleeves (0.8 mm), a fast hand | 24 | 576 | 0 | 0 | 0 |
 | Thin sleeves (0.5 mm) and thick ones (0.63 mm), a fast hand | 48 | 1152 | 0 | 3 | 2 |
+| Slippery sleeves (friction 0.15) | 12 | 288 | 0 | 0 | 0 |
 | Very grippy ones (0.35) | 24 | 576 | 0 | 4 | 0 |
+| Rough rails, a rough floor in the tray | 24 | 576 | 0 | 1 | 0 |
+| The last 20 of 140 cards, the tray nearly full; the same with a fast hand | 24 | 480 | 0 | 0 | 0 |
+| The last 18 of 100 double-sleeved cards | 12 | 216 | 0 | 0 | 0 |
 | Bent cards | 72 | 1152 | 0 | 1 | 0 |
 | Bent cards, a fast hand | 72 | 1152 | 0 | 5 | 0 |
-| Bent cards in double sleeves, a fast hand | 48 | 768 | **3** | 6 | 1 |
+| Bent cards in double sleeves | 24 | 384 | 0 | 0 | 0 |
+| Bent cards in double sleeves, a fast hand | 144 | 2304 | **3** | 19 | 1 |
 | Bent cards in thin sleeves, a fast hand | 24 | 384 | 0 | 0 | 0 |
 | Worn roller (friction 0.6 instead of 0.9) | 24 | 576 | 0 | 19 | 2 |
 | Worn roller *and* a fast hand | 24 | 576 | 0 | 37 | 3 |
-| **All** | **456** | **9,216** | **3** | 75 | 8 |
+| **All** | **720** | **14,424** | **3** | 95 | 14 |
 
-(Still to be run with the final design: a hand that stops twice and turns back a little; a heavy hand (1 kg), a soft one; slippery sleeves (friction 0.15); rough rails, a rough floor in the tray; the last 20 of 140 cards, the tray nearly full; the same with a fast hand; the last 18 of 100 double-sleeved cards.)
+
 
 **At the crank** the hand pushes with 11 N on average and 33 N at the worst moment, when the hopper turns round (the weight of a full mug is 5 N). With very smooth tape on the rails (friction 0.2 instead of 0.3) it is 9 and 29 N, and at 1.5 turns a second 9 and 22 N. The knob goes round a loop of about 8 x 9 cm.
 
@@ -702,6 +709,7 @@ Others look whether each piece can be brought to its place past those that are t
 - **The two pairs of dots matter most** (pictures 17 and 20). They keep the roller in step with the hopper, and with the pins. All other gears and the crank arm go on their shafts in one way only.
 - **Four screws stay a little loose**, a quarter of a turn: those of the two spools and the two small gears. They are axles.
 - Before the first deck, turn the crank ten times without cards. It must go lightly, and only one way: a pawl clicks behind the disc.
+- **Do not leave the pawl out.** It lets the crank go back by 1/24 of a turn at most, and then a hand may stop as often as it likes. Without it, in decks where the hand turned back by 0.1 or 0.15 of a turn, the same place went by twice and gave a second card, and 2 of 36 small decks jammed.
 
 ![how to put it together](glider_build.png)
 
@@ -712,7 +720,7 @@ Others look whether each piece can be brought to its place past those that are t
 - **The hopper moves while you turn.** Keep fingers and sleeves away from its sides.
 - **Tap the deck on the table** at the end. Some cards stand up to 1 cm higher than the others, because their feet rest on the ribs in the tray.
 - **Push bent cards down after you have dropped them in, and if at first no card comes, just go on turning.** Some at the front may hang on the roller, up to 9 mm too high. With a full hopper of bent cards and a frantic hand up to 14 beats stayed empty, which is about a second. That alone jams nothing, the cards just come later.
-- **Strongly bent cards can jam it.** Of whole decks with a bow of 2 mm, or 1 mm both ways, 7 of 8 went through. In the other one a card got stuck between hopper and tray: stop, lift it out, go on. So far that only happened with cards that bulge towards the front.
+- **Strongly bent cards can jam it.** Of whole decks with a bow of 2 mm, or 1 mm both ways, 9 of 10 went through. In the other one a card got stuck between hopper and tray: stop, lift it out, go on. Both jams that were seen were decks that bulge towards the front (1 of 3 whole decks and 1 of 144 small ones; the other way round none of 3 and none of 144). That is too few to be sure, but it costs nothing to put such a deck in with its hollow side to the front.
 - **Keep the roller's rubber clean and fresh.** With a worn one (friction 0.6 instead of 0.9) about one card in 30 comes late, and with a fast hand one in 16. Some of them fall on the next pile. That does no harm, but it is the sign to wipe or change it. With very grippy sleeves (0.35) as well, every deck jams.
 - Double-sleeved cards need another lip (`lip_double`, 4 g). It goes in the place of the other one.
 

@@ -4188,6 +4188,23 @@ class TestTheGliderInThePhysicsEngine:
             deck = glided(seed=seed, hand=Turn(deal=turns))
             assert len(deck.out) == deck.n and deck.wrong == deck.high == []
 
+    # a hand that stops
+    STOPS = (1.3, 2.25, 3.2, 4.15)                     # turns of the crank
+
+    def stopped(self, back: float) -> list:
+        return [glided(seed=seed, hand=Turn(halts=tuple((t + seed / 24, back) for t in self.STOPS))) for seed in (1, 2, 3)]
+
+    def test_it_may_stop_and_turn_back_as_far_as_the_pawl_lets_it(self):
+        import glider_print as P
+        for deck in self.stopped(1 / P.CLICKS):
+            assert len(deck.out) == deck.n and deck.wrong == deck.high == []
+            assert all(0 < late < 1 for late in deck.late)                     # each in its own place
+
+    def test_without_the_pawl_a_place_goes_by_twice_and_gives_a_second_card(self):
+        """The same stops, but it turns back 0.15 of a turn.  Then all the later cards come too early by one, and go to other piles than the pins had in mind.  Two of 36 such decks even jammed: do not leave the pawl out."""
+        early = [sum(late is not None and late < 0 for late in deck.late) for deck in self.stopped(0.15)]
+        assert sum(early) > 10
+
     # a full tray
     def test_the_last_cards_still_find_room_when_the_tray_is_nearly_full(self):
         for seed in (1, 2):
